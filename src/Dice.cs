@@ -89,11 +89,7 @@ namespace PixelXmas
         static D()
         {
             grp = "天气";
-            Tab("weather.0", "天气转移·从晴", "晴 小雪 中雪 大雪 暴雪", 5, 60, 27, 7, 1);
-            Tab("weather.1", "天气转移·从小雪", "晴 小雪 中雪 大雪 暴雪", 12, 28, 42, 15, 3);
-            Tab("weather.2", "天气转移·从中雪", "晴 小雪 中雪 大雪 暴雪", 5, 32, 25, 30, 8);
-            Tab("weather.3", "天气转移·从大雪", "晴 小雪 中雪 大雪 暴雪", 2, 20, 42, 18, 18);
-            Tab("weather.4", "天气转移·从暴雪", "晴 小雪 中雪 大雪 暴雪", 2, 13, 35, 45, 5);
+            { double[][] m = Flow.Sky(); string[] o = { "晴", "小雪", "中雪", "大雪", "暴雪" }; for (int i = 0; i < 5; i++) Tab("sky." + i, "天气转移·从" + o[i], string.Join(" ", o), m[i]); }
             Con("weather.stay", "每种天气持续秒数", "指数", 80, 0);
             Tab("flake.size", "雪花大小", "单点 方块 十字 六角冰晶", 60, 28, 10, 2);
             Con("flake.speed", "雪花下落速度", "正态", 26, 7);
@@ -113,7 +109,8 @@ namespace PixelXmas
 
             grp = "彩灯";
             Tab("light.scheme", "彩灯配色", "经典多彩 暖白 冰蓝 红白 红绿金 彩虹渐变", 34, 18, 15, 12, 14, 7);
-            Tab("light.mode", "闪烁模式", "常亮 交替 追逐 星闪 波浪 呼吸 流星", 10, 16, 16, 22, 16, 10, 10);
+            Tab("light.mode", "每段路开场的闪烁模式", "常亮 交替 追逐 星闪 波浪 呼吸 流星", 10, 16, 16, 22, 16, 10, 10);
+            { double[][] m = Flow.Light(T["light.mode"].W); string[] o = T["light.mode"].Opts; for (int i = 0; i < o.Length; i++) Tab("light.go." + i, "闪烁转移·从" + o[i], string.Join(" ", o), m[i]); }
             Con("light.stay", "每种闪烁持续秒数", "指数", 30, 0);
             Con("light.span", "灯串跨度(像素)", "正态", 88, 16);
             Con("light.sag", "灯串下垂(像素)", "正态", 13, 4);
@@ -132,7 +129,8 @@ namespace PixelXmas
             Tab("kid.scarf", "围巾颜色", "奶白 金黄 绯红 青碧 无", 26, 21, 23, 16, 14);
             Tab("kid.pants", "裤子颜色", "牛仔蓝 可可 炭灰 墨绿", 36, 25, 25, 14);
             Con("kid.speed", "走路速度", "正态", 17, 3);
-            Tab("kid.act", "下一件想做的事", "散步 奔跑 发呆 堆雪人 打雪仗 躺雪天使 接雪花 滑雪橇 蹦跳 烤火 挥手", 19, 11, 8, 18, 15, 6, 6, 6, 5, 3, 3);
+            Tab("kid.act", "来到之后先做什么", "散步 奔跑 发呆 堆雪人 打雪仗 躺雪天使 接雪花 滑雪橇 蹦跳 烤火 挥手", 19, 11, 8, 18, 15, 6, 6, 6, 5, 3, 3);
+            { double[][] m = Flow.Kid(T["kid.act"].W); string[] o = T["kid.act"].Opts; for (int i = 0; i < o.Length; i++) Tab("kid.next." + i, "刚做完“" + o[i] + "”之后", string.Join(" ", o), m[i]); }
             Con("kid.go", "想走多远(像素)", "正态", 0, 95);
             Con("kid.do", "一件事做多久(秒)", "指数", 4, 0);
             Tab("kid.emote", "头顶表情", "爱心 音符 雪花 感叹 笑脸 星星", 24, 24, 16, 10, 18, 8);
@@ -154,8 +152,24 @@ namespace PixelXmas
             Con("elder.stay", "每件事忙多久(秒)", "指数", 11, 0);
             Tab("attic", "阁楼窗口", "空着 猫咪 烛光", 45, 33, 22);
 
+            grp = "场景转移";
+            { double[][] m = Flow.World(); for (int i = 0; i < 2 * Flow.N; i++) if (Flow.Exists(i / 2, i % 2)) Tab(Flow.Key(i / 2, i % 2), "从" + Flow.Names[i / 2] + (i % 2 == 0 ? "往城里走" : "往野外走"), string.Join(" ", Flow.Names), m[i]); }
+
+            grp = "自然场景";
+            for (int i = 0; i < 6; i++) Tab("wild." + (i + 7), Flow.Names[i + 7] + "里有什么", Nature.Items, Nature.W[i]);
+            Bern("wild.xmas", "野外这一段有圣诞树", 40);
+            Tab("wild.deep", "野外地下深层", "实土 地下河 矿道 熔岩河", 46, 26, 18, 10);
+            Tab("wild.under", "野外地下浅层", "实土 钟乳石洞 水晶洞 兔子窝 冬眠的熊 化石层 宝藏 蘑菇洞 蚁穴 古墓 地热温泉 管线井 陶俑坑", 34, 12, 9, 11, 10, 7, 2, 7, 5, 1, 2, 0, 0);
+            Bern("wild.cable", "雪山上有缆车", 45);
+            Tab("wild.animal", "野外小动物", "狐狸 雪兔 企鹅 绵羊 小白熊 麋鹿", 22, 26, 5, 5, 12, 30);
+            Tab("wild.hold", "徒步的人带什么", "空手 背包 登山杖 滑雪板 热咖啡 遛狗", 14, 30, 26, 14, 8, 8);
+            Tab("wild.car", "野外路过的车辆", "马拉雪橇 铲雪车 卡车", 62, 24, 14);
+
+            grp = "大型地形";
+            for (int i = 0; i < Giant.N; i++) { double[] w = new double[6]; for (int j = 0; j < 6; j++) w[j] = 6 - j * 0.6; Tab("job." + (Flow.Giant + i), Giant.Names[i] + "的职业", Giant.Jobs[i], w); }
+            Bern("giant.cross", "小孩走到岸边愿意过去", 45);
+
             grp = "街区";
-            Tab("district", "街区类型", string.Join(" ", CityData.Districts), 13, 19, 18, 15, 11, 14, 10);
             double[][] place = { new double[] { 42, 32, 18, 8 }, new double[] { 20, 59, 20, 1 }, new double[] { 8, 72, 18, 2 }, new double[] { 14, 62, 19, 5 }, new double[] { 7, 62, 17, 14 }, new double[] { 5, 76, 16, 3 }, new double[] { 23, 45, 16, 16 } };
             for (int i = 0; i < 7; i++) Tab("place." + i, CityData.Districts[i] + "里放什么", "自然景物 建筑 街道设施 大型设施", place[i]);
             for (int i = 0; i < 7; i++) { List<string> n = new List<string>(); List<double> w = new List<double>(); foreach (BldDef b in CityData.Blds) if (CityData.Weight(b, i) > 0) { n.Add(b.Name); w.Add(CityData.Weight(b, i)); } Tab("bld." + i, CityData.Districts[i] + "的建筑", string.Join(" ", n.ToArray()), w.ToArray()); }
@@ -311,20 +325,21 @@ namespace PixelXmas
         /// 新版本增加的概率项补写到旧配置末尾，不动用户已有的内容
         public static void AppendMissing(string path)
         {
-            string old = File.ReadAllText(path); StringBuilder b = new StringBuilder(); Predicate<string> has = delegate(string k) { return System.Text.RegularExpressions.Regex.IsMatch(old, @"(?m)^\s*" + System.Text.RegularExpressions.Regex.Escape(k) + @"\s*="); };
+            string old; Encoding enc; using (StreamReader sr = new StreamReader(path, new UTF8Encoding(false), true)) { old = sr.ReadToEnd(); enc = sr.CurrentEncoding; } StringBuilder b = new StringBuilder(); Predicate<string> has = delegate(string k) { return System.Text.RegularExpressions.Regex.IsMatch(old, @"(?m)^\s*" + System.Text.RegularExpressions.Regex.Escape(k) + @"\s*="); };
             foreach (Table t in Tables) if (!has(t.Key)) { string[] s = new string[t.Bool ? 1 : t.W.Length]; for (int i = 0; i < s.Length; i++) s[i] = F(t.Def[i]); b.AppendLine("# " + t.Title + (t.Bool ? "（发生的百分比）" : "：" + string.Join(" / ", t.Opts))).AppendLine(t.Key + " = " + string.Join(", ", s)); }
             foreach (Cont c in Conts) if (c.Kind != "泊松" && c.Key != "kid.arrive" && c.Key != "wind.noise" && !has(c.Key)) b.AppendLine("# " + c.Title + (c.Kind == "指数" ? "（指数分布：平均值）" : "（正态分布：平均值, 标准差）")).AppendLine(c.Key + " = " + F(c.DefA) + (c.Kind == "指数" ? "" : ", " + F(c.DefB)));
-            if (b.Length > 0) File.AppendAllText(path, "\r\n# ======== 新增项目 ========\r\n" + b, new UTF8Encoding(false));
+            if (b.Length > 0) File.AppendAllText(path, "\r\n# ======== 新增项目 ========\r\n" + b, enc); // 沿用文件原来的编码
         }
         /// 返回无法识别的行，供界面提示
+        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|district|go\..*)$"); // 旧版本的项目，已被新的转移矩阵取代
         public static List<string> LoadIni(string path)
         {
-            List<string> bad = new List<string>(); if (!File.Exists(path)) return bad;
+            List<string> bad = new List<string>(); HashSet<string> set = new HashSet<string>(); if (!File.Exists(path)) { Defaults(set); return bad; }
             foreach (string raw in File.ReadAllLines(path))
             {
                 string line = raw.Trim(); if (line == "" || line[0] == '#') continue;
                 int eq = line.IndexOf('='); if (eq < 0) { bad.Add(line); continue; }
-                string key = line.Substring(0, eq).Trim(); string[] parts = line.Substring(eq + 1).Split(',');
+                string key = line.Substring(0, eq).Trim(); if (Retired.IsMatch(key)) continue; string[] parts = line.Substring(eq + 1).Split(',');
                 double[] v = new double[parts.Length]; bool ok = true; double sum = 0;
                 for (int i = 0; i < v.Length; i++)
                 {
@@ -335,7 +350,7 @@ namespace PixelXmas
                 if (ok && T.TryGetValue(key, out t))
                 {
                     if (t.Bool) { ok = v.Length == 1 && v[0] >= 0 && v[0] <= 100; if (ok) v = new double[] { v[0], 100 - v[0] }; }
-                    else { ok = v.Length == t.W.Length && sum > 0; foreach (double d in v) ok &= d >= 0; }
+                    else { ok = v.Length == t.W.Length && sum > 0 && sum < 1e12; foreach (double d in v) ok &= d >= 0; }
                     if (ok)
                     {
                         bool diff = false; for (int i = 0; i < v.Length; i++) diff |= v[i] != t.W[i];
@@ -348,9 +363,15 @@ namespace PixelXmas
                     if (ok) { c.A = v[0]; if (v.Length > 1) c.B = v[1]; }
                 }
                 else ok = false;
-                if (!ok) bad.Add(line);
+                if (!ok) bad.Add(line); else set.Add(key);
             }
-            return bad;
+            Defaults(set); return bad;
+        }
+        /// 文件里没写（或写错）的项目回到默认值
+        static void Defaults(HashSet<string> set)
+        {
+            foreach (Table t in Tables) if (!set.Contains(t.Key)) { bool diff = false; for (int i = 0; i < t.W.Length; i++) diff |= t.W[i] != t.Def[i]; if (diff) { t.W = (double[])t.Def.Clone(); t.Reset(); } }
+            foreach (Cont c in Conts) if (!set.Contains(c.Key)) { c.A = c.DefA; c.B = c.DefB; }
         }
 
         public static string Report()

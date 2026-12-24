@@ -8,7 +8,7 @@ namespace PixelXmas
     {
         public static double FixedHour = -1; public double Hour { get { if (FixedHour >= 0) return FixedHour; if (!Cfg.Clock) return 19; DateTime n = DateTime.Now; return n.Hour + n.Minute / 60.0; } }
         public List<Person> People = new List<Person>(); List<Car> cars = new List<Car>(); List<Flyer> flyers = new List<Flyer>(); List<Nook> nooks = new List<Nook>(); double nCar, nFly, nWalk = 2;
-        public int District { get { return here.District; } } public int Deep { get { return here.Deep; } }
+        public int District { get { return here.District; } } public bool InWild { get { return here.Wild; } } public int Heading { get { return here.Dir; } } public int Deep { get { return here.Deep; } }
 
         /// 在街道上放一件东西；返回 false 表示剩余宽度放不下
         bool PlaceCity(Prop p, int what, Chunk ch, int room, Rng g)
@@ -26,7 +26,7 @@ namespace PixelXmas
             int x = 6; while (x < width - 40)
             {
                 int w = 40 + v.Int(46); Prop hit = null; foreach (Prop p in mine) if (p.B != null && p.B.BF > 0) { int a = p.X - (int)ch.X; if (x < a + p.S.W + 6 && x + w > a - 6) hit = p; }
-                if (hit != null) { x = hit.X - (int)ch.X + hit.S.W + 7; continue; } if (x + w > width - 4) break; int k = D.Pick("under"); if (k > 0) { Nook n = new Nook(); n.Kind = k; n.X = ch.X + x; n.W = w; n.Seed = v.Int(9999); nooks.Add(n); } x += w + 8 + v.Int(26);
+                if (hit != null) { x = hit.X - (int)ch.X + hit.S.W + 7; continue; } if (x + w > width - 4) break; int k = D.Pick(ch.Wild ? "wild.under" : "under"); if (k > 0) { Nook n = new Nook(); n.Kind = k; n.X = ch.X + x; n.W = w; n.Seed = v.Int(9999); nooks.Add(n); } x += w + 8 + v.Int(26);
             }
         }
         void ShiftCity(int d)
@@ -39,16 +39,37 @@ namespace PixelXmas
             for (int i = People.Count - 1; i >= 0; i--) { People[i].Step(dt); if (People[i].Gone) { People[i].Remove(); People.RemoveAt(i); } }
             if ((nWalk -= dt) <= 0)
             {
-                nWalk = D.Exp("ev.walker"); if (Hour >= 23 || Hour < 6) nWalk *= 5; int out_ = 0; foreach (Person p in People) if (p.In == null) out_++;
-                if (out_ < 12) { int g = D.Pick("walker.group"), n = g == 0 ? 1 : g == 1 ? 2 : g == 2 ? 3 : 4, dir = V.U() < 0.5 ? 1 : -1; double v = V.Range(12, 18); int coat = V.Int(7); for (int i = 0; i < n; i++) { Person p = new Person(this, dir > 0 ? VL - 6 - i * 13 : VR + 6 + i * 13); if (g == 2) p.L.Age = i == 1 ? 1 : 0; if (g == 3) { p.L.Age = i == 0 ? 0 : 1; p.L.Coat = i == 0 ? p.L.Coat : coat; } if (i > 0) p.Hold = 0; p.RunTo(p.X + dir * V.Range(VW * 0.5, VW + 60), v); People.Add(p); } }
+                nWalk = D.Exp("ev.walker") * (here.Wild && HereGiant == null ? 2.5 : 1); if (Hour >= 23 || Hour < 6) nWalk *= 5; int out_ = 0; foreach (Person p in People) if (p.In == null) out_++;
+                double ent = Entry(VL - 6, VR + 6); if (out_ < 12 && !double.IsNaN(ent)) { int g = D.Pick("walker.group"), n = g == 0 ? 1 : g == 1 ? 2 : g == 2 ? 3 : 4, dir = ent < VL ? 1 : -1; double v = V.Range(12, 18); int coat = V.Int(7); for (int i = 0; i < n; i++) { double px = ent - dir * i * 13; Person p = new Person(this, GiantAt(px) == null ? px : ent); if (g == 2) p.L.Age = i == 1 ? 1 : 0; if (g == 3) { p.L.Age = i == 0 ? 0 : 1; p.L.Coat = i == 0 ? p.L.Coat : coat; } if (here.Wild) p.Hold = new int[] { 0, 10, 11, 9, 8, 4 }[D.Pick("wild.hold")]; if (i > 0 && !here.Wild) p.Hold = 0; p.RunTo(p.X + dir * V.Range(VW * 0.5, VW + 60), v); People.Add(p); } }
             }
-            if ((nCar -= dt) <= 0) { nCar = D.Exp("ev.car"); if (cars.Count < 4) { Car c = new Car(); c.P = CityData.Pieces[CityData.Cars[D.Pick("car.kind")]]; c.S = Gfx.Bake(c.P); c.Dir = V.U() < 0.5 ? 1 : -1; c.V = V.Range(38, 70); c.X = c.Dir > 0 ? -c.P.W : W + 10; c.Y = Ground(c.X); c.Seed = V.Int(99); cars.Add(c); } }
-            if ((nFly -= dt) <= 0) { nFly = D.Exp("ev.fly"); if (flyers.Count < 3) { Flyer f = new Flyer(); f.P = CityData.Pieces[CityData.Fly[D.Pick("fly.kind")]]; f.S = Gfx.Bake(f.P); f.Dir = V.U() < 0.5 ? 1 : -1; f.V = V.Range(12, 30); f.X = f.Dir > 0 ? -f.P.W : W + 5; f.Y = V.Range(62, Math.Max(70, H * 0.38)); flyers.Add(f); } }
-            StepEvent(dt); foreach (Car c in cars) { if (!double.IsNaN(c.StopX) && (c.StopX - c.X) * c.Dir <= 0) { c.Held = true; c.StopT -= dt; if (c.StopT > 0) continue; c.StopX = double.NaN; c.Held = false; } c.X += c.Dir * c.V * dt; double g = Math.Min(Ground(c.X + 6), Ground(c.X + c.P.W - 6)); double m = 70 * dt; c.Y += Math.Max(-m, Math.Min(m, g - c.Y)); if (Weather > 1 && V.U() < 0.2) Puff(c.X + (c.Dir > 0 ? 4 : c.P.W - 4), c.Y, 1, Pal.Snow1, 10); }
-            cars.RemoveAll(delegate(Car c) { return c.X < -80 || c.X > W + 40; });
+            if ((nCar -= dt) <= 0) { nCar = D.Exp("ev.car") * (here.Wild ? 3 : 1); if (cars.Count < 4) { Car c = new Car(); c.P = CityData.Pieces[here.Wild ? D.Get("wild.car").Opts[D.Pick("wild.car")] : CityData.Cars[D.Pick("car.kind")]]; c.S = Gfx.Bake(c.P); double ex = Entry(-c.P.W, W + 10); c.Dir = ex < 0 ? 1 : -1; c.V = V.Range(38, 70); if (!double.IsNaN(ex) && GiantAt(ex + c.P.W) == null) { c.X = ex; c.Y = Ground(c.X); c.Seed = V.Int(99); cars.Add(c); } } }
+            if ((nFly -= dt) <= 0) { nFly = D.Exp("ev.fly"); if (Cfg.Sky && flyers.Count < 3) StartFly(); }
+            StepEvent(dt); StepCars(dt);
             foreach (Flyer f in flyers) { f.T += dt; f.X += f.Dir * f.V * dt; } flyers.RemoveAll(delegate(Flyer f) { return f.X < -90 || f.X > W + 60; });
             foreach (Chunk c in chunks) if (c.Deep == 1) StepTrain(c, dt);
             foreach (Prop p in Props) if (p.B != null && p.B.Def.Roof == "stack" && V.U() < dt * 5) { Spark s = new Spark(); s.X = p.X + p.S.W / 5 + 6 + (V.U() < 0.5 ? p.S.W / 2 : 0); s.Y = Base(p.X + 4) - p.S.H + 2; s.VX = Wind * 0.3 + 2; s.VY = -11; s.Life = s.Max = 3.2; s.C = 0xD5DCEA; s.Size = 3; Sparks.Add(s); }
+        }
+        void StartFly() { Flyer f = new Flyer(); f.P = CityData.Pieces[CityData.Fly[D.Pick("fly.kind")]]; f.S = Gfx.Bake(f.P); f.Dir = V.U() < 0.5 ? 1 : -1; f.V = V.Range(12, 30); f.X = f.Dir > 0 ? -f.P.W : W + 5; f.Y = V.Range(62, Math.Max(70, H * 0.38)); flyers.Add(f); }
+        /// 前面横着大型地形时：江海上渡轮，高山走隧道，别处没有路，只能掉头。返回 true 表示停在岸边
+        bool AtShore(Car c, double dt)
+        {
+            if (c.At != null) { if (Giants.Contains(c.At)) return true; c.At = null; }
+            foreach (Giant g in Giants)
+            {
+                if (g.Kind == 4) continue; bool r = c.Dir > 0; int wait = 0; foreach (Car o in cars) if (o.At == g && o.Side == (r ? 0 : 1)) wait++;
+                double gap = ((r ? g.X : g.X1) - (r ? c.X + c.P.W : c.X)) * c.Dir; if (gap < -14 || gap - wait * 48 > c.V * dt + 1) continue;
+                c.StopX = double.NaN; if (g.Kind < 2 && wait < 2 && c.P.W < g.Len / 2) { c.At = g; c.Side = r ? 0 : 1; return true; } c.Dir = -c.Dir; return false;
+            }
+            return false;
+        }
+        void StepCars(double dt)
+        {
+            foreach (Car c in cars)
+            {
+                if (c.Boat != null || AtShore(c, dt)) continue; if (!double.IsNaN(c.StopX) && (c.StopX - c.X) * c.Dir <= 0) { c.Held = true; c.StopT -= dt; if (c.StopT > 0) continue; c.StopX = double.NaN; c.Held = false; }
+                c.X += c.Dir * c.V * dt; double g = Math.Min(Ground(c.X + 6), Ground(c.X + c.P.W - 6)), m = 70 * dt; c.Y += Math.Max(-m, Math.Min(m, g - c.Y)); if (Weather > 1 && V.U() < 0.2) Puff(c.X + (c.Dir > 0 ? 4 : c.P.W - 4), c.Y, 1, Pal.Snow1, 10);
+            }
+            cars.RemoveAll(delegate(Car c) { return c.X < -80 || c.X > W + 40 && c.Boat == null || c.Boat != null && !Giants.Contains(c.Boat.G); });
         }
         void StepTrain(Chunk c, double dt)
         {
@@ -97,14 +118,24 @@ namespace PixelXmas
         void DrawTraffic(Pix c) { foreach (Car k in cars) { int x = (int)k.X, y = (int)Math.Round(k.Y); c.Draw(k.S, x - 1, y - k.S.H + 1, k.Dir < 0); Gfx.Anim(c, k.P, x, y + 1, T, k.Seed, k.Dir < 0); c.Glow(k.Dir > 0 ? x + k.P.W + 4 : x - 4, y - 6, 9, 0xFFF0B8, 0.7); } }
         void DrawAir(Pix c)
         {
-            foreach (Flyer f in flyers) { int y = (int)(f.Y + Math.Sin(f.T * 0.9) * 4); c.Draw(f.S, (int)f.X, y - f.S.H, f.Dir < 0); Gfx.Anim(c, f.P, (int)f.X + 1, y, T, 3, f.Dir < 0); }
+            foreach (Flyer f in flyers) { int y = (int)(f.Y + Math.Sin(f.T * 0.9) * 4); if (f.P.Name == "滑翔伞") { DrawGlider(c, (int)f.X + 15, y, f); continue; } c.Draw(f.S, (int)f.X, y - f.S.H, f.Dir < 0); Gfx.Anim(c, f.P, (int)f.X + 1, y, T, 3, f.Dir < 0); }
             foreach (Chunk k in chunks)
             {
                 if (k.Air == 0) continue; int w = chunkCols * B, x0 = (int)k.X, y = H - 64 - (k.Air == 1 ? 150 : 108);
                 for (int s = 0; s < 2; s++) { int ex = s == 0 ? x0 + 2 : x0 + w - 16; c.Rect(ex + 2, y, 10, H - y, 0x5E6A8C); c.Rect(ex + 2, y, 2, H - y, 0x7D89A8); for (int q = y + 8; q < H - 60; q += 9) c.Rect(ex + 5, q, 5, 4, 0xFFE0A0); c.Rect(ex, y - (k.Air == 1 ? 6 : 22), 14, 3, Pal.Red); c.Rect(ex, y - (k.Air == 1 ? 7 : 23), 14, 1, Pal.Snow1); if (k.Air == 2) { c.Rect(ex + 1, y - 19, 1, 19, 0x7D89A8); c.Rect(ex + 12, y - 19, 1, 19, 0x7D89A8); } }
-                if (k.Air == 1) { for (int x = 0; x < w; x += 1) { double u = x % 160 / 160.0 * 2 - 1; c.Blend(x0 + x, y + (int)(7 * (1 - u * u)), 0x39425F, 230); } for (int x = 0; x <= w; x += 160) { c.Rect(x0 + Math.Min(x, w - 3), y - 2, 3, H - y, 0x55607F); c.Rect(x0 + Math.Min(x, w - 3) - 4, y - 2, 11, 2, 0x7D89A8); } for (int i = 0; i < 6; i++) { double q = (T * 9 + i * w / 6.0) % w, u = q % 160 / 160 * 2 - 1; int gx = x0 + (int)q, gy = y + (int)(7 * (1 - u * u)); c.Rect(gx, gy, 1, 6, 0x39425F); int col = Pal.Coat[i % 7]; c.Rect(gx - 7, gy + 6, 15, 12, col); c.Rect(gx - 5, gy + 8, 11, 5, 0xCDEBFF); c.Rect(gx - 7, gy + 5, 15, 1, Pal.Snow1); c.Rect(gx - 2, gy + 10, 3, 3, 0x4A3A4A); } }
+                if (k.Air == 1) { for (int x = 0; x < w; x += 1) { double u = x % 160 / 160.0 * 2 - 1; c.Blend(x0 + x, y + (int)(7 * (1 - u * u)), 0x94A2C2, 235); } for (int x = 0; x <= w; x += 160) { c.Rect(x0 + Math.Min(x, w - 3), y - 2, 3, H - y, 0x55607F); c.Rect(x0 + Math.Min(x, w - 3) - 4, y - 2, 11, 2, 0x7D89A8); } for (int i = 0; i < 6; i++) { double q = (T * 9 + i * w / 6.0) % w, u = q % 160 / 160 * 2 - 1; int gx = x0 + (int)q, gy = y + (int)(7 * (1 - u * u)); c.Rect(gx, gy, 1, 6, 0x94A2C2); int col = Pal.Coat[i % 7]; c.Rect(gx - 7, gy + 6, 15, 12, col); c.Rect(gx - 5, gy + 8, 11, 5, 0xCDEBFF); c.Rect(gx - 7, gy + 5, 15, 1, Pal.Snow1); c.Rect(gx - 2, gy + 10, 3, 3, 0x4A3A4A); } }
                 else { c.Rect(x0, y, w, 5, 0x7D89A8); c.Rect(x0, y, w, 1, Pal.Snow1); c.Rect(x0, y + 4, w, 1, 0x55607F); for (int x = 40; x < w; x += 100) { c.Rect(x0 + x, y + 5, 6, H - y - 5, 0x6C7896); c.Rect(x0 + x - 4, y + 5, 14, 3, 0x6C7896); } double q = (T * 46 + k.Seed % 500) % (w + 700) - 160; TrainBody(c, x0 + (int)q, y, 3, 48, 17, Pal.Coat[k.Seed % 7], x0, x0 + w); }
             }
+        }
+        /// 滑翔伞：四根伞绳都收到两只手上，手臂举着握住绳头
+        public void DrawGlider(Pix c, int x, int y, Flyer f)
+        {
+            int d = f.Dir, sway = (int)Math.Round(Math.Sin(f.T * 1.3) * 1.4), px = x + sway, hy = y - 19; int a = Pal.Coat[(int)(f.V * 7) % 7], b = Pix.Mix(a, 0xFFFFFF, 0.65), coat = Pal.Blue, cd = Pal.BlueD, sk = 0xF3CBA9;
+            foreach (int i in new int[] { -15, -6, 6, 15 }) c.Line(x + i, y - 35 + i * i / 30 + 4, px + (i < 0 ? -4 : 4), hy, 0xE8ECF6, 210);
+            for (int i = -17; i <= 17; i++) { int ty = y - 37 + i * i / 30; int col = (i + 17) / 5 % 2 == 0 ? a : b; c.Rect(x + i, ty, 1, 5, col); c.Set(x + i, ty, Pix.Mix(col, 0xFFFFFF, 0.5)); c.Set(x + i, ty + 4, Pix.Mix(col, 0x201C40, 0.3)); }
+            int leg = Math.Sin(f.T * 2) > 0 ? 1 : 0; c.Rect(px - 2, y - 6, 2, 5, 0x46618F); c.Rect(px + 1, y - 6, 2, 5 - leg, 0x46618F); c.Rect(px - 2, y - 1, 3, 1, 0x3A2A34); c.Rect(px + 1, y - 1 - leg, 3, 1, 0x3A2A34);
+            c.Rect(px - 2, y - 13, 5, 7, coat); c.Rect(px - 2, y - 9, 5, 1, 0x3A2A34); c.Rect(px - 2, y - 18, 5, 5, sk); c.Rect(px - 2, y - 19, 5, 2, Pal.Red); c.Set(px + d, y - 16, Pal.Ink); c.Set(px + d * 2, y - 16, Pal.Ink);
+            for (int s = -1; s <= 1; s += 2) { c.Line(px + s * 3, y - 12, px + s * 4, hy + 1, cd); c.Line(px + s * 4, y - 13, px + s * 4, hy + 1, cd); c.Rect(px + s * 4 - (s < 0 ? 1 : 0), hy, 2, 2, sk); }
         }
         void TrainBody(Pix c, int x, int bottom, int n, int cw, int h, int col, int lo, int hi)
         {
@@ -172,21 +203,21 @@ namespace PixelXmas
         double nEvent; int evKind = -1; double evT; Prop evP; Person evA, evB; Car evCar;
         public int ForceEvent = -1; public string EventName { get { return evKind < 0 ? "" : D.Get("event").Opts[evKind]; } }
         Prop EventTarget(bool open) { List<Prop> l = new List<Prop>(); foreach (Prop p in Props) if (p.B != null && p.X > VL + 20 && p.X + p.S.W < VR - 10 && (!open || p.B.Open(Hour))) l.Add(p); return l.Count == 0 ? null : l[V.Int(l.Count)]; }
-        Car Send(string kind, Prop to, double hold) { Car c = new Car(); c.P = CityData.Pieces[kind]; c.S = Gfx.Bake(c.P); c.Dir = V.U() < 0.5 ? 1 : -1; c.V = 95; c.X = c.Dir > 0 ? VL - c.P.W : VR + 5; c.Y = Ground(c.X); c.StopX = to.X + to.B.Door - c.P.W / 2 + (c.Dir > 0 ? -24 : 24); c.StopT = hold; cars.Add(c); return c; }
+        Car Send(string kind, Prop to, double hold) { Car c = new Car(); c.P = CityData.Pieces[kind]; c.S = Gfx.Bake(c.P); c.Dir = V.U() < 0.5 ? 1 : -1; for (int i = 0; i < 2; i++) { c.X = c.Dir > 0 ? VL - c.P.W : VR + 5; double nose = c.Dir > 0 ? VL : VR + 5; if (GiantAt(nose) == null && Barrier(nose, to.X + to.B.Door) == null) break; c.Dir = -c.Dir; } c.V = 95; c.Y = Ground(c.X); c.StopX = to.X + to.B.Door - c.P.W / 2 + (c.Dir > 0 ? -24 : 24); c.StopT = hold; cars.Add(c); return c; }
         void StepEvent(double dt)
         {
             foreach (Prop p in Props) if (p.B != null) { p.B.Dark -= dt; p.B.Party -= dt; }
             if (evKind < 0)
             {
-                if ((nEvent -= dt) > 0 && ForceEvent < 0) return; nEvent = D.Exp("ev.city"); if (T < 4 && ForceEvent < 0) return; int k = D.Pick("event"); if (ForceEvent >= 0) { k = ForceEvent; ForceEvent = -1; } evP = null; if (k != 4 && k != 5) { evP = EventTarget(k != 0); if (evP == null) return; } evKind = k; evT = 0;
+                if ((nEvent -= dt) > 0 && ForceEvent < 0) return; nEvent = D.Exp("ev.city"); if ((T < 4 || here.Wild) && ForceEvent < 0) return; int k = D.Pick("event"); if (ForceEvent >= 0) { k = ForceEvent; ForceEvent = -1; } evP = null; if (k != 4 && k != 5) { evP = EventTarget(k != 0); if (evP == null) return; } evKind = k; evT = 0;
                 switch (k)
                 {
                     case 0: evP.B.Dark = 11; break;
                     case 1: evP.B.Fire = 1; evP.B.FireF = V.Int(evP.B.F); evP.B.FireX = 12 + V.Int(Math.Max(1, evP.B.W - 40)); foreach (Person p in evP.B.People.ToArray()) p.Evacuate(); evCar = Send("消防车", evP, 9); break;
                     case 2: evCar = Send("救护车", evP, 6); break;
                     case 3: evP.B.Party = 16; for (int i = 0; i < 4 && People.Count < 170; i++) People.Add(new Person(this, evP.B, false)); break;
-                    case 4: evA = new Person(this, VL - 8); evB = new Person(this, VL - 28); evA.L.Uni = 'z'; evA.L.Age = 0; evA.Hold = 20; evB.L.Uni = 'p'; evB.L.Age = 0; evB.Hold = 0; bool caught = D.Chance("event.caught"); evA.RunTo(W + 200, 42); evB.RunTo(W + 200, caught ? 46 : 38); evA.Foe = evB; People.Add(evA); People.Add(evB); break;
-                    case 5: double x = V.Range(VL + 60, VR - 60); evA = new Person(this, x); evB = new Person(this, x + 15); evA.L.Age = evB.L.Age = 0; evA.Hold = evB.Hold = 0; evA.Dir = 1; evB.Dir = -1; evA.Y = Ground(x); evB.Y = Ground(x + 15); evA.Stand(13, 'W'); evB.Stand(13, 'S'); People.Add(evA); People.Add(evB); break;
+                    case 4: double ex = VL - 8; Giant eg = GiantAt(ex); if (eg == null) eg = GiantAt(ex - 20); if (eg != null) ex = eg.X1 + 24; evA = new Person(this, ex); evB = new Person(this, ex - 20); evA.L.Uni = 'z'; evA.L.Age = 0; evA.Hold = 20; evB.L.Uni = 'p'; evB.L.Age = 0; evB.Hold = 0; bool caught = D.Chance("event.caught"); evA.RunTo(W + 200, 42); evB.RunTo(W + 200, caught ? 46 : 38); evA.Foe = evB; People.Add(evA); People.Add(evB); break;
+                    case 5: double x = V.Range(VL + 60, VR - 60); { Giant pg = GiantAt(x - 4); if (pg == null) pg = GiantAt(x + 19); if (pg != null) x = pg.X1 < VR - 30 ? pg.X1 + 8 : pg.X - 24; } evA = new Person(this, x); evB = new Person(this, x + 15); evA.L.Age = evB.L.Age = 0; evA.Hold = evB.Hold = 0; evA.Dir = 1; evB.Dir = -1; evA.Y = Ground(x); evB.Y = Ground(x + 15); evA.Stand(13, 'W'); evB.Stand(13, 'S'); People.Add(evA); People.Add(evB); break;
                     case 6: evCar = Send("快递三轮", evP, 5); break;
                 }
                 Say("城里有动静：" + EventName + (evP == null ? "" : "（" + evP.B.Def.Name + "）")); return;

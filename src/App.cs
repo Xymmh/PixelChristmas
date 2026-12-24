@@ -76,12 +76,13 @@ namespace PixelXmas
     /// 每个显示器一层：鼠标完全穿透的逐像素透明窗
     public class Overlay : Form
     {
-        public Scene Sc; public readonly Screen Scr; Rectangle area; int scale; IntPtr dc, bmp, old, bits; int bw, bh; IntPtr hwnd, parent, wall; public bool Embedded, Covered; volatile int[] paper; int[] line; double paperT; long paperStamp; public bool PaperDirty; double lmx = -9999, lmy, cx, cy; // wall：壁纸窗口；paper：壁纸在本显示器工作区内的像素 double lmx = -9999, lmy; double cx, cy;
+        public Scene Sc; public readonly Screen Scr; Rectangle area, full; int scale, ix, iy, aw, ah, cover, phase = -9; IntPtr dc, bmp, old, bits; int bw, bh; IntPtr hwnd, parent, wall; public bool Embedded, Covered; volatile int[] paper; int[] line; double paperT; long paperStamp; public bool PaperDirty; double lmx = -9999, lmy, cx, cy; // wall：壁纸窗口；paper：壁纸在本显示器工作区内的像素，full：整个窗口的范围，盖住壁纸时连任务栏下面一起盖
         public Overlay(Screen s, uint seed, Settings cfg)
         {
             Scr = s; area = s.WorkingArea; scale = cfg.Scale > 0 ? cfg.Scale : Math.Max(2, (int)Math.Round(s.Bounds.Height / 360.0));
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Text = "PixelChristmasOverlay";
-            bw = area.Width; bh = area.Height; Sc = new Scene((bw + scale - 1) / scale, bh / scale, seed, cfg);
+            cover = cfg.Layer == 1 ? 0 : cfg.Paper; full = cover > 0 ? s.Bounds : area; ix = area.Left - full.Left; iy = area.Top - full.Top; aw = area.Width; ah = area.Height;
+            bw = full.Width; bh = full.Height; Sc = new Scene((aw + scale - 1) / scale, ah / scale, seed, cfg);
             Native.BMI b = new Native.BMI(); b.Size = 40; b.W = bw; b.H = -bh; b.Planes = 1; b.Bits = 32; dc = Native.CreateCompatibleDC(IntPtr.Zero); bmp = Native.CreateDIBSection(dc, ref b, 0, out bits, IntPtr.Zero, 0);
             if (bmp == IntPtr.Zero) throw new Exception("无法创建画布"); old = Native.SelectObject(dc, bmp);
         }
@@ -100,20 +101,27 @@ namespace PixelXmas
             Native.SetWindowLong(hwnd, -16, (Native.GetWindowLong(hwnd, -16) & ~unchecked((int)0x80000000)) | 0x40000000); // POPUP -> CHILD
             if (Native.SetParent(hwnd, parent) == IntPtr.Zero && Native.GetParent(hwnd) != parent) return false; Embedded = true;
             int ex = Native.GetWindowLong(hwnd, -20); Native.SetWindowLong(hwnd, -20, ex & ~0x80000); Native.SetWindowLong(hwnd, -20, ex | 0x80000); // 换父窗口后重建分层状态
-            Native.PT p = new Native.PT(area.Left, area.Top); Native.ScreenToClient(parent, ref p); Native.SetWindowPos(hwnd, icons, p.X, p.Y, bw, bh, icons == IntPtr.Zero ? 0x50u : 0x10u); // 紧贴在图标层下面
-            if (icons == IntPtr.Zero) return true; // 旧版桌面结构：逐像素透明可用
+            Native.PT p = new Native.PT(full.Left, full.Top); Native.ScreenToClient(parent, ref p); Native.SetWindowPos(hwnd, icons, p.X, p.Y, bw, bh, icons == IntPtr.Zero ? 0x50u : 0x10u); // 紧贴在图标层下面
+            if (cover > 0) DrawPaper(); if (icons == IntPtr.Zero) return true; // 旧版桌面结构：逐像素透明可用
             // 新版桌面（24H2 起）里，逐像素透明的子窗口不会显示，只能用整体不透明的分层窗口，因此把壁纸取来自己合成
             wall = Native.FindWindowEx(parent, IntPtr.Zero, "WorkerW", null); Native.SetWindowPos(wall, hwnd, 0, 0, 0, 0, 0x13); Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2);
-            paperStamp = Stamp(); GrabPaper(); if (paper == null) return false; Native.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x57); return true; // 取壁纸时自己必须不可见，否则会把自己拍进去
+            if (cover == 0) { paperStamp = Stamp(); GrabPaper(); } if (paper == null) return false; Native.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, 0x57); return true; // 取壁纸时自己必须不可见，否则会把自己拍进去
+        }
+        /// 不用原壁纸：垫一张自己画的像素天空，像素网格和场景对齐
+        void DrawPaper()
+        {
+            double hour = Sc.Hour; int ph = Paper.Phase(cover, hour); if (ph == phase && paper != null) return; phase = ph; int off = iy + ah - Sc.H * scale, py = (scale - off % scale) % scale, px = (scale - ix % scale) % scale;
+            int w = (bw + px + scale - 1) / scale, h = (bh + py + scale - 1) / scale; Pix k = Paper.Make(cover, hour, w, h, (off + py) / scale + Sc.H); int[] p = new int[bw * bh];
+            for (int y = 0; y < bh; y++) { int r = (y + py) / scale * w; if (y > 0 && (y + py) % scale != 0) { Array.Copy(p, (y - 1) * bw, p, y * bw, bw); continue; } for (int x = 0; x < bw; x++) p[y * bw + x] = k.P[r + (x + px) / scale]; } paper = p;
         }
         void GrabPaper()
         {
-            Native.DwmFlush(); Native.DwmFlush(); Native.RECT r; if (!Native.GetWindowRect(wall, out r) || r.R <= r.L || r.B <= r.T) return; int w = r.R - r.L, h = r.B - r.T, ox = area.Left - r.L, oy = area.Top - r.T; if (ox < 0 || oy < 0 || ox + bw > w || oy + bh > h) return;
+            Native.DwmFlush(); Native.DwmFlush(); Native.RECT r; if (!Native.GetWindowRect(wall, out r) || r.R <= r.L || r.B <= r.T) return; int w = r.R - r.L, h = r.B - r.T, ox = full.Left - r.L, oy = full.Top - r.T; if (ox < 0 || oy < 0 || ox + bw > w || oy + bh > h) return;
             using (Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppRgb))
             {
                 bool ok; using (Graphics g = Graphics.FromImage(b)) { IntPtr t = g.GetHdc(); ok = Native.PrintWindow(wall, t, 2); g.ReleaseHdc(t); } if (!ok) return;
                 BitmapData d = b.LockBits(new Rectangle(ox, oy, bw, bh), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb); int[] p = new int[bw * bh];
-                for (int y = 0; y < bh; y++) Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), p, y * bw, bw); b.UnlockBits(d); for (int i = 0; i < p.Length; i++) p[i] |= unchecked((int)0xFF000000); paper = p;
+                for (int y = 0; y < bh; y++) Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), p, y * bw, bw); b.UnlockBits(d); for (int i = 0; i < p.Length; i++) p[i] |= unchecked((int)0xFF000000); paper = Wallpaper.Clean(Scr.Bounds, full, p);
             }
         }
         /// 系统每次换壁纸（含幻灯片、聚焦）都会改写 Transcoded* 文件，看它的修改时间就知道要不要重取
@@ -123,6 +131,7 @@ namespace PixelXmas
         }
         public void RefreshPaper(double now)
         {
+            if (cover > 0) { if (Embedded && now - paperT > 4) { paperT = now; DrawPaper(); } return; }
             if (wall == IntPtr.Zero || now - paperT < 4) return; paperT = now; if (!PaperDirty) { long s = Stamp(); if (s != paperStamp) { paperStamp = s; PaperDirty = true; } return; } // 发现变化后等一轮，避开换壁纸的淡入淡出
             PaperDirty = false; Native.SetLayeredWindowAttributes(hwnd, 0, 0, 2); try { GrabPaper(); } finally { Native.SetLayeredWindowAttributes(hwnd, 0, 255, 2); }
         }
@@ -149,26 +158,26 @@ namespace PixelXmas
         public unsafe void Present()
         {
             // 世界层按物理像素平移（卷动才顺滑），灯串层固定在屏幕上
-            Sc.Render(); int w = Sc.VW, cw = Sc.Cv.W, off = bh - Sc.H * scale, sub = (int)((Sc.Cam - Math.Floor(Sc.Cam)) * scale); int* d = (int*)bits;
-            int[] pp = paper; bool mix = Embedded && wall != IntPtr.Zero; if (mix && pp == null) return; if (line == null) line = new int[bw];
+            Sc.Render(); int w = Sc.VW, cw = Sc.Cv.W, off = iy + ah - Sc.H * scale, sub = (int)((Sc.Cam - Math.Floor(Sc.Cam)) * scale); int* d = (int*)bits;
+            int[] pp = paper; bool mix = Embedded && (wall != IntPtr.Zero || cover > 0); if (mix && pp == null) return; if (line == null) line = new int[aw];
             fixed (int* s0 = Sc.Cv.P) fixed (int* t0 = Sc.Top.P) fixed (int* l0 = line)
             {
                 if (mix) Marshal.Copy(pp, 0, bits, pp.Length); // 先铺壁纸，再只混合有内容的像素
                 for (int y = 0; y < Sc.H; y++)
                 {
-                    int* s = s0 + y * cw; int* row = mix ? l0 : d + (off + y * scale) * bw; int* o = row; int left = bw;
+                    int* s = s0 + y * cw; int* row = mix ? l0 : d + (off + y * scale) * bw; int* o = row; int left = aw;
                     for (int x = 0; x < cw && left > 0; x++) { int c = s[x]; int n = x == 0 ? scale - sub : scale; if (n > left) n = left; for (int k = 0; k < n; k++) *o++ = c; left -= n; }
                     while (left-- > 0) *o++ = 0;
                     if (y < Sc.Top.H) for (int x = 0; x < w; x++)
                         {
-                            uint c = (uint)t0[y * w + x], a = c >> 24; if (a == 0) continue; int e = Math.Min(bw, (x + 1) * scale);
+                            uint c = (uint)t0[y * w + x], a = c >> 24; if (a == 0) continue; int e = Math.Min(aw, (x + 1) * scale);
                             for (int k = x * scale; k < e; k++) { uint q = (uint)row[k], ia = 255 - a; row[k] = (int)(((a + (q >> 24) * ia / 255) << 24) | ((((c >> 16) & 255) + ((q >> 16) & 255) * ia / 255) << 16) | ((((c >> 8) & 255) + ((q >> 8) & 255) * ia / 255) << 8) | ((c & 255) + (q & 255) * ia / 255)); }
                         }
                     if (mix)
                     {
-                        for (int x = 0; x < bw; x++)
+                        for (int x = 0; x < aw; x++)
                         {
-                            uint c = (uint)l0[x], a = c >> 24; if (a == 0) continue; int* q = d + (off + y * scale) * bw + x;
+                            uint c = (uint)l0[x], a = c >> 24; if (a == 0) continue; int* q = d + (off + y * scale) * bw + ix + x;
                             if (a == 255) for (int k = 0; k < scale; k++, q += bw) *q = (int)c;
                             else { uint ia = 255 - a; for (int k = 0; k < scale; k++, q += bw) { uint u = (uint)*q; *q = (int)(0xFF000000 | ((((c >> 16) & 255) + ((u >> 16) & 255) * ia / 255) << 16) | ((((c >> 8) & 255) + ((u >> 8) & 255) * ia / 255) << 8) | ((c & 255) + (u & 255) * ia / 255)); } }
                         }
@@ -177,8 +186,8 @@ namespace PixelXmas
                     for (int k = 1; k < scale; k++) Buffer_Copy(row, row + k * bw, bw);
                 }
             }
-            if (mix) { IntPtr t = Native.GetDC(hwnd); Native.BitBlt(t, 0, 0, bw, bh, dc, 0, 0, 0xCC0020); Native.ReleaseDC(hwnd, t); return; }
-            Native.PT pos = new Native.PT(area.Left, area.Top), size = new Native.PT(bw, bh), z = new Native.PT(0, 0); Native.BLEND b = new Native.BLEND(); b.Alpha = 255; b.Fmt = 1; IntPtr hw = hwnd == IntPtr.Zero ? Handle : hwnd;
+            if (wall != IntPtr.Zero) { IntPtr t = Native.GetDC(hwnd); Native.BitBlt(t, 0, 0, bw, bh, dc, 0, 0, 0xCC0020); Native.ReleaseDC(hwnd, t); return; }
+            Native.PT pos = new Native.PT(full.Left, full.Top), size = new Native.PT(bw, bh), z = new Native.PT(0, 0); Native.BLEND b = new Native.BLEND(); b.Alpha = 255; b.Fmt = 1; IntPtr hw = hwnd == IntPtr.Zero ? Handle : hwnd;
             if (Embedded) Native.UpdateLayeredChild(hw, IntPtr.Zero, IntPtr.Zero, ref size, dc, ref z, 0, ref b, 2); else Native.UpdateLayeredWindow(hw, IntPtr.Zero, ref pos, ref size, dc, ref z, 0, ref b, 2);
         }
         static unsafe void Buffer_Copy(int* a, int* b, int n) { long* x = (long*)a, y = (long*)b; int k = n >> 1; for (int i = 0; i < k; i++) y[i] = x[i]; if ((n & 1) != 0) b[n - 1] = a[n - 1]; }
@@ -230,15 +239,15 @@ namespace PixelXmas
         }
         public void ReloadProb(bool create)
         {
-            Warn = ""; try { if (create) { if (!File.Exists(ProbFile)) D.SaveIni(ProbFile); else D.AppendMissing(ProbFile); } List<string> bad = D.LoadIni(ProbFile); if (bad.Count > 0) Warn = "有 " + bad.Count + " 行没看懂，已忽略：" + bad[0]; } catch (IOException e) { Warn = "概率配置读写失败：" + e.Message; } catch (UnauthorizedAccessException) { Warn = "程序所在文件夹不可写，设置不会保存"; }
+            Warn = ""; try { List<string> bad = D.LoadIni(ProbFile); if (bad.Count > 0) Warn = "有 " + bad.Count + " 行没看懂，已忽略：" + bad[0]; if (create) { if (!File.Exists(ProbFile)) D.SaveIni(ProbFile); else D.AppendMissing(ProbFile); } } catch (IOException e) { Warn = "概率配置读写失败：" + e.Message; } catch (UnauthorizedAccessException) { Warn = "程序所在文件夹不可写，设置不会保存"; }
         }
         void LoadSettings()
         {
-            try { if (!File.Exists(SetFile)) return; foreach (string l in File.ReadAllLines(SetFile)) { string[] p = l.Split('='); double v; if (p.Length != 2 || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out v)) continue; switch (p[0].Trim()) { case "snow": Cfg.Snow = Math.Max(0, Math.Min(2, v)); break; case "kids": Cfg.Kids = Math.Max(0, Math.Min(20, v)); break; case "lights": Cfg.Lights = v != 0; break; case "aurora": Cfg.Aurora = v != 0; break; case "all": Cfg.AllScreens = v != 0; break; case "layer": Cfg.Layer = v == 1 ? 1 : 0; break; case "clock": Cfg.Clock = v != 0; break; case "scroll": Cfg.Scroll = Math.Max(0, Math.Min(12, v)); break; case "scale": Cfg.Scale = v < 2 ? 0 : Math.Min(8, (int)v); break; } } } catch (IOException) { }
+            try { if (!File.Exists(SetFile)) return; foreach (string l in File.ReadAllLines(SetFile)) { string[] p = l.Split('='); double v; if (p.Length != 2 || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out v) || double.IsNaN(v)) continue; switch (p[0].Trim()) { case "snow": Cfg.Snow = Math.Max(0, Math.Min(2, v)); break; case "kids": Cfg.Kids = Math.Max(0, Math.Min(20, v)); break; case "lights": Cfg.Lights = v != 0; break; case "aurora": Cfg.Aurora = v != 0; break; case "all": Cfg.AllScreens = v != 0; break; case "layer": Cfg.Layer = v == 1 ? 1 : 0; break; case "sky": Cfg.Sky = v != 0; break; case "paper": Cfg.Paper = v >= 0 && v < Paper.Names.Length ? (int)v : 0; break; case "clock": Cfg.Clock = v != 0; break; case "scroll": Cfg.Scroll = Math.Max(0, Math.Min(12, v)); break; case "scale": Cfg.Scale = v < 2 ? 0 : Math.Min(8, (int)v); break; } } } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         public void SaveSettings()
         {
-            string s = string.Format(CultureInfo.InvariantCulture, "snow={0}\r\nkids={1}\r\nlights={2}\r\naurora={3}\r\nall={4}\r\nlayer={5}\r\nscale={6}\r\nscroll={7}\r\nclock={8}\r\n", Cfg.Snow, Cfg.Kids, Cfg.Lights ? 1 : 0, Cfg.Aurora ? 1 : 0, Cfg.AllScreens ? 1 : 0, Cfg.Layer, Cfg.Scale, Cfg.Scroll, Cfg.Clock ? 1 : 0);
+            string s = string.Format(CultureInfo.InvariantCulture, "snow={0}\r\nkids={1}\r\nlights={2}\r\naurora={3}\r\nall={4}\r\nlayer={5}\r\nscale={6}\r\nscroll={7}\r\nclock={8}\r\nsky={9}\r\npaper={10}\r\n", Cfg.Snow, Cfg.Kids, Cfg.Lights ? 1 : 0, Cfg.Aurora ? 1 : 0, Cfg.AllScreens ? 1 : 0, Cfg.Layer, Cfg.Scale, Cfg.Scroll, Cfg.Clock ? 1 : 0, Cfg.Sky ? 1 : 0, Cfg.Paper);
             try { File.WriteAllText(SetFile, s); } catch (IOException) { } catch (UnauthorizedAccessException) { Warn = "程序所在文件夹不可写，设置不会保存"; }
         }
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -247,13 +256,17 @@ namespace PixelXmas
             get { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("PixelChristmas") != null; }
             set { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey)) if (value) k.SetValue("PixelChristmas", "\"" + Application.ExecutablePath + "\""); else k.DeleteValue("PixelChristmas", false); }
         }
+        public void SetSky(bool on) { Cfg.Sky = on; if (!on) foreach (Overlay v in Views) v.Sc.ClearSky(); SaveSettings(); if (SkyChanged != null) SkyChanged(); }
+        public event Action SkyChanged;
         public void Summon(string w) { foreach (Overlay v in Views) if (!v.Covered) v.Sc.Summon(w); }
         public void ShowPanel() { if (panel == null || panel.IsDisposed) panel = new ControlPanel(this); panel.Show(); if (panel.WindowState == FormWindowState.Minimized) panel.WindowState = FormWindowState.Normal; panel.Activate(); }
         ContextMenuStrip Menu()
         {
             ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add("打开控制台", null, delegate { ShowPanel(); }); m.Items.Add("换一个随机世界", null, delegate { NewWorld(RandomSeed()); });
-            ToolStripMenuItem s = new ToolStripMenuItem("召唤"); s.DropDownItems.Add("圣诞老人", null, delegate { Summon("santa"); }); s.DropDownItems.Add("流星", null, delegate { Summon("star"); }); s.DropDownItems.Add("极光", null, delegate { Summon("aurora"); }); s.DropDownItems.Add("全员雪仗", null, delegate { Summon("fight"); }); s.DropDownItems.Add("一个小孩", null, delegate { Summon("kid"); }); s.DropDownItems.Add(new ToolStripSeparator()); { string[] ev = D.Get("event").Opts; for (int i = 0; i < ev.Length; i++) { string w = "e" + i; s.DropDownItems.Add("城市事件：" + ev[i], null, delegate { Summon(w); }); } } m.Items.Add(s);
+            ToolStripMenuItem s = new ToolStripMenuItem("召唤"); s.DropDownItems.Add("圣诞老人", null, delegate { Summon("santa"); }); s.DropDownItems.Add("飞机、热气球等", null, delegate { Summon("plane"); }); s.DropDownItems.Add("流星", null, delegate { Summon("star"); }); s.DropDownItems.Add("极光", null, delegate { Summon("aurora"); }); s.DropDownItems.Add("全员雪仗", null, delegate { Summon("fight"); }); s.DropDownItems.Add("一个小孩", null, delegate { Summon("kid"); }); s.DropDownItems.Add(new ToolStripSeparator()); { string[] ev = D.Get("event").Opts; for (int i = 0; i < ev.Length; i++) { string w = "e" + i; s.DropDownItems.Add("城市事件：" + ev[i], null, delegate { Summon(w); }); } } m.Items.Add(s);
+            ToolStripMenuItem go = new ToolStripMenuItem("去看看"); for (int i = 0; i < Flow.N; i++) { int z = i; if (i == Flow.City || i == Flow.Giant) go.DropDownItems.Add(new ToolStripSeparator()); go.DropDownItems.Add(Flow.Names[i], null, delegate { uint sd = SeedOf(z, RandomSeed()); if (Flow.Decode(sd) / 2 == z) NewWorld(sd); else tray.ShowBalloonTip(4000, "像素圣诞", "按现在的概率配置，几乎走不到“" + Flow.Names[z] + "”。", ToolTipIcon.Info); }); } m.Items.Add(go);
             ToolStripMenuItem ck = new ToolStripMenuItem("居民作息跟随真实时间"); ck.Checked = Cfg.Clock; ck.Click += delegate { Cfg.Clock = !Cfg.Clock; ck.Checked = Cfg.Clock; SaveSettings(); }; m.Items.Add(ck);
+            ToolStripMenuItem sk = new ToolStripMenuItem("天上飞的东西"); sk.Checked = Cfg.Sky; sk.Click += delegate { SetSky(!Cfg.Sky); }; SkyChanged += delegate { sk.Checked = Cfg.Sky; }; m.Items.Add(sk);
             ToolStripMenuItem p = new ToolStripMenuItem("暂停"); p.Click += delegate { Paused = !Paused; p.Checked = Paused; }; m.Items.Add(p); m.Items.Add(new ToolStripSeparator()); m.Items.Add("退出", null, delegate { Quit(); }); return m;
         }
         public void Quit() { quit = true; SaveSettings(); SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPref; tray.Visible = false; tray.Dispose(); foreach (Overlay v in Views) v.Close(); ExitThread(); }
@@ -273,13 +286,23 @@ namespace PixelXmas
         // ---------- 命令行 ----------
         static void Shot(string file, uint seed, double secs, int w, int h, int k, string bg, string events)
         {
-            Settings cfg = new Settings(); Scene s = new Scene(w, h, seed, cfg); if (events.StartsWith("w")) { s.Weather = events[1] - '0'; events = events.Substring(2); }
-            int n = (int)(secs * 30), lead = Math.Max(0, n - 30 * 7); for (int i = 0; i < n; i++) { if (i == lead && events != "") foreach (string e in events.Split(',')) if (e.StartsWith("h")) Scene.FixedHour = int.Parse(e.Substring(1)); else s.Summon(e); s.Step(1 / 30.0); }
+            Settings cfg = new Settings(); foreach (string e in events.Split(',')) if (e.StartsWith("z")) seed = SeedOf(int.Parse(e.Substring(1)), seed); Scene s = new Scene(w, h, seed, cfg); if (events.StartsWith("w")) { s.Weather = events[1] - '0'; events = events.Substring(2); }
+            int n = (int)(secs * 30), lead = Math.Max(0, n - 30 * 7); for (int i = 0; i < n; i++) { if (i == lead && events != "") foreach (string e in events.Split(',')) if (e.StartsWith("h")) Scene.FixedHour = int.Parse(e.Substring(1)); else if (!e.StartsWith("z")) s.Summon(e); s.Step(1 / 30.0); }
             s.Render(); using (Bitmap b = new Bitmap(w * k, h * k)) using (Graphics g = Graphics.FromImage(b)) using (Bitmap f = ToBitmap(s.Flat(), k))
             {
-                if (File.Exists(bg)) using (Image im = Image.FromFile(bg)) g.DrawImage(im, 0, 0, b.Width, b.Height); else { Color a = bg == "light" ? Color.FromArgb(150, 190, 225) : Color.FromArgb(24, 32, 66), z = bg == "light" ? Color.FromArgb(232, 240, 248) : Color.FromArgb(84, 108, 160); using (System.Drawing.Drawing2D.LinearGradientBrush br = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 10, b.Height), a, z, 90f)) g.FillRectangle(br, 0, 0, b.Width, b.Height); }
+                if (bg.Length == 2 && bg[0] == 'p') using (Bitmap pb = ToBitmap(Paper.Make(bg[1] - '0', s.Hour, w, h, h), k)) g.DrawImage(pb, 0, 0, b.Width, b.Height); else if (File.Exists(bg)) using (Image im = Image.FromFile(bg)) g.DrawImage(im, 0, 0, b.Width, b.Height); else { Color a = bg == "light" ? Color.FromArgb(150, 190, 225) : Color.FromArgb(24, 32, 66), z = bg == "light" ? Color.FromArgb(232, 240, 248) : Color.FromArgb(84, 108, 160); using (System.Drawing.Drawing2D.LinearGradientBrush br = new System.Drawing.Drawing2D.LinearGradientBrush(new Rectangle(0, 0, 10, b.Height), a, z, 90f)) g.FillRectangle(br, 0, 0, b.Width, b.Height); }
                 g.DrawImage(f, 0, 0, b.Width, b.Height); b.Save(file, ImageFormat.Png);
             }
+        }
+        /// 从 from 往后找第一个属于指定场景的种子
+        public static uint SeedOf(int scene, uint from) { for (int i = 0; i < 100000; i++, from = unchecked(from + 1)) if (Flow.Decode(from) / 2 == scene) return from; return from; }
+        /// 检查用：每种随身物品 × 年龄 × 朝向，看手和东西是否相连
+        static void HoldSheet(string file)
+        {
+            Scene s = new Scene(330, 120, 3, new Settings()); s.Weather = 3; int[] hs = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 20, 21 }; Pix o = new Pix(hs.Length * 50, 4 * 52 + 60); o.Rect(0, 0, o.W, o.H, 0x46608F);
+            for (int r = 0; r < 4; r++) for (int i = 0; i < hs.Length; i++) { Person p = new Person(s, 100); p.L.Age = r % 3; p.L.Uni = '-'; p.L.Coat = i % 7; p.Hold = hs[i]; p.Dir = r == 3 ? -1 : 1; p.X = i * 50 + 22; p.Y = r * 52 + 48; for (int k = 0; k < r * 3; k++) p.Step(0); p.Draw(o, 0); }
+            Flyer f = new Flyer(); f.V = 13; for (int i = 0; i < 4; i++) { f.Dir = i % 2 == 0 ? 1 : -1; f.T = i * 1.1; f.V += 1; s.DrawGlider(o, 40 + i * 50, 262, f); } for (int i = 0; i < 2; i++) o.Draw(Art.Deer(i, false), 260 + i * 30, 240);
+            using (Bitmap b = ToBitmap(o, 3)) b.Save(file, ImageFormat.Png);
         }
         /// 美术检查用：把几种行为强制摆出来
         static void Sheet(string file)
@@ -305,7 +328,7 @@ namespace PixelXmas
         /// 检查用：统计小动物在台阶前卡住的比例
         static void HopTest(string file)
         {
-            int up = 0, stuck = 0; Scene.FixedHour = 19; for (uint sd = 1; sd <= 40; sd++) { Settings g = new Settings(); g.Scroll = 0; Scene s = new Scene(640, 345, sd, g); s.Kids.Clear(); s.Beasts.Clear(); Critter r = null; while (r == null || r.Kind != 1) r = new Critter(s, s.VL + 5); s.Beasts.Add(r); r.March(s.VR - 5); double lx = r.X; int still = 0; bool bad = false; for (int i = 0; i < 60 * 30 && r.X < s.VR - 8; i++) { r.Step(1 / 30.0); if (r.X - lx < 0.01) { if (++still > 90) bad = true; } else still = 0; lx = r.X; } if (bad || r.X < s.VR - 8) stuck++; else up++; }
+            int up = 0, stuck = 0; Scene.FixedHour = 19; for (uint sd = 1; sd <= 60; sd++) { Settings g = new Settings(); g.Scroll = 0; Scene s = new Scene(640, 345, sd, g); if (s.Giants.Count > 0) continue; s.Kids.Clear(); s.Beasts.Clear(); Critter r = null; while (r == null || r.Kind != 1) r = new Critter(s, s.VL + 5); s.Beasts.Add(r); r.March(s.VR - 5); double lx = r.X; int still = 0; bool bad = false; for (int i = 0; i < 60 * 30 && r.X < s.VR - 8; i++) { r.Step(1 / 30.0); if (r.X - lx < 0.01) { if (++still > 90) bad = true; } else still = 0; lx = r.X; } if (bad || r.X < s.VR - 8) stuck++; else up++; }
             File.WriteAllText(file, "rabbit crossed=" + up + " stuck=" + stuck);
         }
         /// 图鉴：每种建筑各画一栋，剖面视图
@@ -330,7 +353,7 @@ namespace PixelXmas
             {
                 double t0 = sw.Elapsed.TotalMilliseconds; Scene.FixedHour = (i / 1800.0 * 1.7 + 6) % 24; s.Step(1 / 30.0); if (i % 15 == 0) s.Render(); if (i > 60 && sw.Elapsed.TotalMilliseconds - t0 > 33) slow++; if (i == 60) worst = 0; if (s.EventName != "") evs.Add(s.EventName); worst = Math.Max(worst, sw.Elapsed.TotalMilliseconds - t0); if (i % 30 != 0) continue; n++; maxP = Math.Max(maxP, s.People.Count);
                 foreach (Prop p in s.Props) if (p.Kind == 302) bigs.Add(CityMore.Big[p.Big]); foreach (Prop p in s.Props) if (p.B != null) { bn++; if (seen.Add(p.B)) { bs.Add(p.B.Def.Name); if (p.B.F > 1) multi++; if (p.B.BF > 0) under++; if (p.B.F >= 4) tall++; foreach (Room r in p.B.Rooms) rs.Add(r.Def.Key); if (p.X + p.S.W > s.W + 700) bad++; } }
-                foreach (Person p in s.People) { if (p.In == null) { st++; if (p.Hold < 10) holds.Add(D.Get("person.hold").Opts[p.Hold]); if (Math.Abs(p.Y - s.Ground(p.X)) > 40) bad++; } else { inB++; if (p.F > 0) upP++; if (p.F == p.In.F) roofP++; if (p.F < 0) dnP++; if (p.LX < 0 || p.LX > p.In.W || p.F < -p.In.BF || p.F > p.In.F) bad++; int o; if (last.TryGetValue(p, out o) && o != p.F) climbs++; last[p] = p.F; } }
+                foreach (Person p in s.People) { if (p.In == null) { st++; if (p.Hold < 10) holds.Add(D.Get("person.hold").Opts[p.Hold]); if (p.Ride == null && Math.Abs(p.Y - s.Ground(p.X)) > 40) bad++; } else { inB++; if (p.F > 0) upP++; if (p.F == p.In.F) roofP++; if (p.F < 0) dnP++; if (p.LX < 0 || p.LX > p.In.W || p.F < -p.In.BF || p.F > p.In.F) bad++; int o; if (last.TryGetValue(p, out o) && o != p.F) climbs++; last[p] = p.F; } }
             }
             b.AppendFormat("建筑类型 {0}/{1}  房间类型 {2}/{3}  见到建筑 {4} 栋（多层 {5}，四层以上 {6}，有地下室 {7}）\r\n同屏范围平均建筑 {8:0.0}  平均室内 {9:0.0} 人（楼上 {10:0.0} 地下 {11:0.0}）街上 {12:0.0}  峰值 {13}  跨楼层 {14} 次  越界 {15}\r\n单帧最慢 {16:0.0} 毫秒\r\n", bs.Count, CityData.Blds.Count, rs.Count, CityData.Rooms.Count, seen.Count, multi, tall, under, bn / (double)n, inB / (double)n, upP / (double)n, dnP / (double)n, st / (double)n, maxP, climbs, bad, worst);
             b.AppendFormat("大型设施 {0}/12  事件 {1}/7  随身物品 {2}/10  平均天台上 {3:0.00} 人  超过 33 毫秒的帧 {4}\r\n", bigs.Count, evs.Count, holds.Count, roofP / (double)n, slow); { int cov = 0, tot = 0, sn = 0; List<string> gap = new List<string>(); foreach (string l in CityMore.Isic.Split('|')) { tot++; bool ok = false, sg = false; foreach (string k in l.Split(':')[1].Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) { if (Array.IndexOf(CityMore.Big, k) < 0 && !CityData.Blds.Exists(delegate(BldDef d) { return d.Name == k; })) throw new Exception("对照表写错: " + k); ok = true; if (bs.Contains(k) || bigs.Contains(k)) sg = true; } if (ok) cov++; else gap.Add(l); if (sg) sn++; } b.AppendFormat("ISIC 行业大类：设计覆盖 {0}/{1}，本次实际出现 {2}/{1}，空缺: {3}\r\n", cov, tot, sn, string.Join(" ", gap.ToArray())); }
@@ -342,7 +365,7 @@ namespace PixelXmas
             Stopwatch sw = Stopwatch.StartNew(); D.ResetStats(); long kids = 0, samples = 0; int worlds = Math.Max(1, (int)(hours * 6)); int maxS = 0, maxB = 0;
             for (int w = 0; w < worlds; w++) { Scene s = new Scene(640, 345, unchecked(seed + (uint)w), new Settings()); for (int i = 0; i < 600 * 30; i++) { s.Step(1 / 30.0); if (i % 30 == 0) { kids += s.Kids.Count; samples++; maxS = Math.Max(maxS, s.Sparks.Count); maxB = Math.Max(maxB, s.Gifts.Count); } if (i % 900 == 0) s.Render(); } }
             StringBuilder b = new StringBuilder(D.Report()); b.AppendFormat("模拟 {0} 个世界 × 10 分钟，用时 {1:0.0} 秒。\r\n在场小孩平均 {2:0.00} 人（到达率 × 停留时长 = 7，另加走回家路上的时间，所以略高）。粒子峰值 {3}，礼物峰值 {4}。\r\n", worlds, sw.Elapsed.TotalSeconds, kids / (double)samples, maxS, maxB);
-            b.AppendFormat("同种子复现：{0}\r\n", Fingerprint(12345, 900) == Fingerprint(12345, 900) && Fingerprint(12345, 900) != Fingerprint(12346, 900) ? "通过" : "失败"); File.WriteAllText(file, b.ToString(), new UTF8Encoding(true));
+            b.Append(Flow.Report(200000, seed)); b.AppendFormat("同种子复现：{0}\r\n", Fingerprint(12345, 900) == Fingerprint(12345, 900) && Fingerprint(12345, 900) != Fingerprint(12346, 900) ? "通过" : "失败"); File.WriteAllText(file, b.ToString(), new UTF8Encoding(true));
         }
         [STAThread]
         static int Main(string[] a)
@@ -354,6 +377,8 @@ namespace PixelXmas
             if (a.Length > 0 && a[0] == "--test") { Test(a.Length > 1 ? a[1] : Path.Combine(Dir, "概率检验报告.txt"), a.Length > 2 ? double.Parse(a[2], CultureInfo.InvariantCulture) : 10, a.Length > 3 ? uint.Parse(a[3]) : RandomSeed()); return 0; }
             if (a.Length > 0 && a[0] == "--icon") { using (Bitmap b = ToBitmap(IconPix(), 8)) using (MemoryStream ms = new MemoryStream()) { b.Save(ms, ImageFormat.Png); byte[] d = ms.ToArray(); using (BinaryWriter w = new BinaryWriter(File.Create(a[1]))) { w.Write((short)0); w.Write((short)1); w.Write((short)1); w.Write((byte)0); w.Write((byte)0); w.Write((short)0); w.Write((short)1); w.Write((short)32); w.Write(d.Length); w.Write(22); w.Write(d); } } return 0; }
             if (a.Length > 1 && a[0] == "--playsheet") { PlaySheet(a[1]); return 0; }
+            if (a.Length > 1 && a[0] == "--holdsheet") { HoldSheet(a[1]); return 0; }
+            if (a.Length > 1 && a[0] == "--flow") { File.WriteAllText(a[1], Flow.Report(200000, a.Length > 2 ? uint.Parse(a[2]) : 1), new UTF8Encoding(true)); return 0; }
             if (a.Length > 1 && a[0] == "--hoptest") { HopTest(a[1]); return 0; }
             if (a.Length > 1 && a[0] == "--catalog") { Catalog(a[1]); return 0; }
             if (a.Length > 3 && a[0] == "--citytest") { CityTest(a[1], int.Parse(a[2]), uint.Parse(a[3])); return 0; }

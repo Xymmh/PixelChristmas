@@ -40,6 +40,7 @@ namespace PixelXmas
         }
         public void Rect(int x, int y, int w, int h, int rgb) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) Set(i, j, rgb); }
         public void RectA(int x, int y, int w, int h, int rgb, int a) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) Blend(i, j, rgb, a); }
+        public void Line(int x0, int y0, int x1, int y1, int rgb, int a = 255) { int n = Math.Max(1, Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0))); for (int i = 0; i <= n; i++) Blend((int)Math.Round(x0 + (x1 - x0) * i / (double)n), (int)Math.Round(y0 + (y1 - y0) * i / (double)n), rgb, a); }
         /// 方块感的柔光：三圈递减，不用平滑渐变
         public void Glow(int cx, int cy, int r, int rgb, double k)
         {

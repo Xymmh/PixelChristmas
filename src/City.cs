@@ -203,11 +203,17 @@ namespace PixelXmas
         public void Stand(double sec, char p) { t = sec; target = X; chat = p == 'W' ? 1 : 0; run = false; goal = null; }
         public void Visit(Bld b) { goal = b; t = 0; speed = 30; }
         public int Floor { get { return go || spot == null ? -99 : F; } }
+        /// 大型地形上的人：换上职业的衣服，由外面指定位置和姿势
+        public void Dress(char uni) { L.Uni = uni; L.Age = 0; Hold = 0; if (L.Hair == 5) L.Hair = 0; }
+        public void Show(Pix c, int x, int y, int dir, char p) { X = x; Y = y; Dir = dir; pose = p; go = false; ph = S.T * (p == '1' || p == 'U' ? 7 : 4) + Slot; Draw(c, 0); }
+        public void Seat(char p) { pose = p; }
+        public override void Arrive(int dir) { WaitAt = null; t = 0; if (goal == null && (target - X) * dir < 20) target = X + dir * S.V.Range(20, 70); }
         public void Remove() { Free(); if (In != null) In.People.Remove(this); In = null; Gone = true; }
         public override void Shift(double d) { X -= d; target -= d; }
 
         public void Step(double dt)
         {
+            if (Ride != null) { ph += dt * 6; return; } if (In == null && S.Giants.Count > 0 && S.GiantAt(X) != null) X = S.Bank(X);
             t -= dt; ph += dt * (go || In == null ? 8 : 5);
             if (In == null) { StepStreet(dt); return; } if (In.Dead) { Gone = true; return; } X = In.P.X + LX;
             if (go)
@@ -229,7 +235,12 @@ namespace PixelXmas
             if (run && t < -30) { run = false; speed = 15; }
             double d = target - X; if (X < -30 || X > S.W + 30) { Gone = true; return; }
             if (goal != null && goal.Dead) goal = null; if (goal != null) target = goal.P.X + goal.Door;
-            if (Math.Abs(d) > 1.5 && (run || t > -40)) { pose = '1'; Move(dt, Math.Sign(d) * speed); return; }
+            Giant g; int side; double e = Edge(target, out g, out side); if (g != null)
+            {
+                t = 0; double q = e - X; if (Math.Abs(q) > 2.5) { WaitAt = null; pose = '1'; Move(dt, Math.Sign(q) * Math.Max(speed, 12)); return; }
+                Move(dt, 0); Dir = side == 0 ? 1 : -1; pose = 'S'; Queue(g, side); return;
+            }
+            WaitAt = null; if (Math.Abs(d) > 1.5 && (run || t > -40)) { pose = '1'; Move(dt, Math.Sign(d) * speed); return; }
             Move(dt, 0); if (goal != null) { Bld b = goal; goal = null; In = b; b.People.Add(this); LX = b.Door; Up = 0; F = 0; Spot q = b.Pick(S.V, 0, false, null, Sleepy); if (q == null) { Leave(); t = 0; target = X + 40; } else Take(q); return; }
             if (t > 0) { pose = chat == 1 ? 'W' : 'S'; return; } chat = 0;
             switch (D.Pick("street.next"))
@@ -244,26 +255,42 @@ namespace PixelXmas
 
         public void Draw(Pix c, int surfaceY)
         {
-            int x = (int)Math.Round(X), y = In == null ? (int)Math.Round(Y) : surfaceY - (int)Math.Round(Up) - 1; if (In != null && F == In.F) y -= In.Def.Roof == "battle" ? 5 : 4; if (In == null) DrawHold(c, x, y); if (In != null && In.Dark > 0) c.Glow(x + Dir * 7, y - 12, 10, 0xFFF4C0, 0.9); if (In != null && spot != null && !go && pose == 'L') { DrawSleep(c, x, y); return; }
-            Pix p = Sprite(); if (In != null && !go && pose == 'T') y -= 0; c.Draw(p, Dir > 0 ? x - 10 : x - 11, y - 28, Dir < 0);
+            int x = (int)Math.Round(X), y = In == null ? (int)Math.Round(Y) : surfaceY - (int)Math.Round(Up) - 1; if (In != null && F == In.F) y -= In.Def.Roof == "battle" ? 5 : 4; if (In == null) DrawHold(c, x, y, false); if (In != null && In.Dark > 0) c.Glow(x + Dir * 7, y - 12, 10, 0xFFF4C0, 0.9); if (In != null && spot != null && !go && pose == 'L') { DrawSleep(c, x, y); return; }
+            Pix p = Sprite(); if (In != null && !go && pose == 'T') y -= 0; c.Draw(p, Dir > 0 ? x - 10 : x - 11, y - 28, Dir < 0); if (In == null) DrawHold(c, x, y, true);
         }
-        /// 街上带的东西
-        void DrawHold(Pix c, int x, int y)
+        /// 正拿在手里的东西；雨伞只在下得大时才撑，老人空手走路时拄拐杖
+        int Held { get { if (In != null) return 0; if (Ride != null && Ride.G.Kind > 2 && Ride.G.Kind != 6) return Hold == 10 ? 10 : 0; if (Hold == 1 && S.Weather < 2) return L.Age == 2 ? 12 : 0; return Hold == 0 && L.Age == 2 ? 12 : Hold; } }
+        /// 手的位置（精灵坐标，面朝右）。手臂和物品都从这一个点推出来，所以不会脱开
+        void Grip(int held, int by, int body, out int hx, out int hy)
         {
-            int d = Dir, col = Pal.Coat[(L.Coat + 2) % 7]; int f = (int)(ph) % 2;
-            switch (Hold)
+            bool kid = L.Age == 1; switch (held)
             {
-                case 1: if (S.Weather < 2) break; c.Rect(x + d * 4, y - 27, 1, 14, 0x4A4560); for (int i = 0; i < 5; i++) c.Rect(x + d * 4 - 4 - i * 2 + (i == 4 ? 1 : 0), y - 32 + i, 9 + i * 4 - (i == 4 ? 2 : 0), 1, i == 0 ? Pal.Snow1 : i % 2 == 1 ? col : Pix.Mix(col, 0x201C40, 0.15)); break;
-                case 2: c.Rect(x - d * 7 - 2, y - 9, 6, 7, col); c.Rect(x - d * 7 - 1, y - 11, 4, 2, Pal.Cream); break;
-                case 3: c.Rect(x + d * 7, y - 16, 2, 3, 0x9FD8F0); c.Glow(x + d * 7, y - 15, 5, 0x9FD8F0, 0.6); break;
-                case 4: int gx = x + d * 17, dc = new int[] { 0x9A6A45, 0xE9E2D8, 0x4A4458, 0xD9A05A }[L.Pants]; c.Rect(gx - 5, y - 7, 9, 4, dc); c.Rect(gx + (d > 0 ? 3 : -8), y - 10, 5, 5, dc); c.Rect(gx + (d > 0 ? 7 : -9), y - 7, 2, 1, Pal.Ink); c.Rect(gx - 5 + f, y - 3, 2, 3, dc); c.Rect(gx + 2 - f, y - 3, 2, 3, dc); c.Rect(gx - d * 6, y - 9 - f, 1, 3, dc); for (int i = 0; i < 9; i++) c.Blend(x + d * (6 + i), y - 11 + i / 3, col, 230); break;
-                case 5: int by = y - 42 + (int)(Math.Sin(S.T * 2 + L.Pants) * 2); for (int i = by + 8; i < y - 12; i++) c.Blend(x - d * 6, i, 0xE8ECF6, 170); c.Ball(x - d * 6, by + 4, 4.5, Pix.Mix(col, 0xFFFFFF, 0.4), col, Pix.Mix(col, 0x201C40, 0.25)); break;
-                case 6: int px = x + d * 14; c.Rect(px - 5, y - 11, 11, 6, col); c.Rect(px - (d > 0 ? 5 : -1), y - 15, 5, 5, Pix.Mix(col, 0x201C40, 0.25)); c.Rect(px - 5, y - 3, 3, 3, Pal.Ink); c.Rect(px + 3, y - 3, 3, 3, Pal.Ink); c.Rect(x + (d > 0 ? 5 : -8), y - 12, 4, 1, 0x5E6883); break;
-                case 7: int sx = x - d * 10; c.Rect(sx - 3, y - 10, 7, 9, col); c.Rect(sx - 3, y - 6, 7, 1, Pix.Mix(col, 0x201C40, 0.3)); c.Rect(sx + d * 2, y - 14, 1, 4, 0x5E6883); break;
-                case 8: c.Rect(x + d * 7, y - 15, 3, 4, 0xF4F7FC); c.Rect(x + d * 7, y - 13, 3, 1, 0x9A6A45); double q = S.T * 0.8 % 1; c.Blend(x + d * 8, y - 17 - (int)(q * 4), 0xFFFFFF, (int)(190 * (1 - q))); break;
-                case 9: c.Rect(x - d * 5, y - 30, 2, 24, col); c.Rect(x - d * 7, y - 30, 1, 24, Pal.Cream); break;
-                case 20: c.Rect(x - d * 9 - 3, y - 15, 8, 8, 0xC99A66); c.Rect(x - d * 9 - 1, y - 17, 4, 2, 0x9A6A45); c.Rect(x - d * 9, y - 12, 2, 3, Pal.Gold); break;
-                case 21: c.Rect(x + (d > 0 ? 6 : -13), y - 15, 8, 7, 0xC99A66); c.Rect(x + (d > 0 ? 9 : -10), y - 15, 1, 7, Pal.Red); break;
+                case 1: hx = 15; hy = by + 2; break; case 2: hx = 13; hy = by + body - 2; break; case 3: case 8: hx = 15; hy = by + 2; break; case 4: hx = 15; hy = by + (kid ? 2 : 4); break;
+                case 5: hx = 15; hy = by - 1; break; case 6: hx = 16; hy = by + (kid ? 1 : 5); break; case 7: hx = 5; hy = by + (kid ? 2 : 5); break; case 9: hx = 14; hy = by + 2; break; case 11: hx = 16; hy = by + 2; break;
+                case 12: hx = 15; hy = by + 4; break; case 20: hx = 6; hy = by + 1; break; case 21: hx = 15; hy = by + 4; break; default: hx = 10; hy = by + body - 1; break;
+            }
+        }
+        /// 街上带的东西。front=false 画在人后面，true 画在人前面
+        void DrawHold(Pix c, int x, int y, bool front)
+        {
+            int k = Held; if (k == 0) return; int d = Dir, leg = L.Age == 1 ? 5 : L.Age == 2 ? 7 : 8, body = L.Age == 1 ? 5 : 8, by = 29 - leg - body, hx, hy, col = Pal.Coat[(L.Coat + 2) % 7], dark = Pix.Mix(col, 0x201C40, 0.28), f = (int)ph % 2; Grip(k, by, body, out hx, out hy);
+            Action<int, int, int, int, int> R = delegate(int lx, int ly, int w, int h, int rgb) { c.Rect(d > 0 ? x - 10 + lx : x + 10 - lx - w + 1, y - 28 + ly, w, h, rgb); }; Func<int, int> SX = delegate(int lx) { return x + d * (lx - 10); };
+            if (front) { if (k == 2) { R(hx - 1, hy + 2, 1, 2, 0x5E6883); R(hx + 2, hy + 2, 1, 2, 0x5E6883); int top = hy + 3, h = Math.Max(3, 28 - top); R(hx - 2, top, 6, h, col); R(hx - 2, top, 6, 1, Pal.Cream); R(hx + 3, top, 1, h, dark); } return; }
+            switch (k)
+            {
+                case 1: R(hx, by - 14, 1, hy + 5 - by + 14, 0x4A4560); R(hx - 1, hy + 4, 1, 1, 0x4A4560); for (int i = 0; i < 5; i++) R(hx - 4 - i * 2 + (i == 4 ? 1 : 0), by - 18 + i, 9 + i * 4 - (i == 4 ? 2 : 0), 1, i == 0 ? Pal.Snow1 : i % 2 == 1 ? col : Pix.Mix(col, 0x201C40, 0.15)); break;
+                case 3: R(hx, hy - 3, 2, 4, 0x2A3050); R(hx, hy - 3, 1, 3, 0x9FD8F0); c.Glow(SX(hx), y - 28 + hy - 2, 5, 0x9FD8F0, 0.6); break;
+                case 4: { int dc = new int[] { 0x9A6A45, 0xE9E2D8, 0x4A4458, 0xD9A05A }[L.Pants]; R(23, 21, 9, 4, dc); R(30, 18, 5, 5, dc); R(34, 20, 2, 2, Pix.Mix(dc, 0xFFFFFF, 0.3)); c.Set(SX(33), y - 28 + 19, Pal.Ink); R(30, 17, 1, 2, Pix.Mix(dc, 0x201C40, 0.3)); R(23 + f, 25, 2, 3, dc); R(30 - f, 25, 2, 3, dc); R(22, 19 - f, 1, 3, dc); R(30, 22, 2, 1, Pal.Red); int mx = SX((hx + 31) / 2), my = y - 28 + (hy + 22) / 2 + 2; c.Line(SX(hx + 1), y - 28 + hy + 1, mx, my, Pal.Red, 235); c.Line(mx, my, SX(30), y - 28 + 22, Pal.Red, 235); break; }
+                case 5: { int sway = (int)Math.Round(Math.Sin(S.T * 1.6 + L.Pants) * 2), bx = SX(hx) + sway, bb = y - 28 + by - 17; c.Line(SX(hx), y - 28 + hy, bx, bb + 5, 0xE8ECF6, 200); c.Ball(bx + 0.5, bb, 5, Pix.Mix(col, 0xFFFFFF, 0.4), col, dark); c.Set(bx, bb + 5, dark); break; }
+                case 6: c.Line(SX(hx + 1), y - 28 + hy + 1, SX(21), y - 28 + 19, 0x5E6883); c.Line(SX(hx + 1), y - 28 + hy, SX(21), y - 28 + 18, 0x5E6883); R(20, 17, 12, 6, col); R(20, 22, 12, 1, dark); R(26, 12, 6, 5, dark); R(25, 13, 1, 4, dark); R(22, 15, 3, 2, 0xF3CBA9); R(22, 23, 1, 3, 0x5E6883); R(29, 23, 1, 3, 0x5E6883); R(21, 25, 3, 3, Pal.Ink); R(28, 25, 3, 3, Pal.Ink); break;
+                case 7: { int ch = L.Age == 1 ? 4 : 6, top = 27 - ch; R(-3, top, 7, ch, col); R(-3, top + ch / 2, 7, 1, dark); R(-3, top, 7, 1, Pix.Mix(col, 0xFFFFFF, 0.3)); R(-2, 27, 1, 1, Pal.Ink); R(2, 27, 1, 1, Pal.Ink); c.Line(SX(hx), y - 28 + hy + 1, SX(2), y - 28 + top - 1, 0xB8C2D8); c.Line(SX(hx + 1), y - 28 + hy + 1, SX(3), y - 28 + top - 1, 0x5E6883); break; }
+                case 8: R(hx, hy - 3, 3, 5, 0xF4F7FC); R(hx, hy - 1, 3, 1, 0x9A6A45); { double q = S.T * 0.8 % 1; c.Blend(SX(hx + 1), y - 28 + hy - 5 - (int)(q * 4), 0xFFFFFF, (int)(190 * (1 - q))); } break;
+                case 9: R(hx, by - 13, 1, 40 - by, Pal.Cream); R(hx + 1, by - 13, 1, 40 - by, col); R(hx + 1, by - 14, 2, 1, col); break;
+                case 10: R(3, by, 5, L.Age == 1 ? 5 : 7, col); R(3, by, 5, 1, Pix.Mix(col, 0xFFFFFF, 0.3)); R(4, by + 3, 3, 1, dark); R(4, by - 2, 4, 2, 0xC99A66); break;
+                case 11: R(hx + 1, hy - 3, 1, 31 - hy, 0x8A5A3C); R(hx, 26, 3, 1, 0x5E6883); break;
+                case 12: R(hx, hy - 1, 2, 1, 0x8A5A3C); R(hx + 1, hy - 1, 1, 29 - hy, 0x8A5A3C); break;
+                case 20: R(-1, by, 8, 9, 0xC99A66); R(0, by - 1, 6, 1, 0xC99A66); R(5, by - 1, 3, 2, 0x9A6A45); R(1, by + 4, 3, 3, Pal.Gold); break;
+                case 21: R(16, by, 8, 7, 0xC99A66); R(16, by, 8, 1, 0xDDB27E); R(19, by, 2, 7, Pal.Red); break;
             }
         }
         void DrawSleep(Pix c, int x, int y) { int sk = Art.Skins[L.Skin], hr = Art.Hairs[L.Hair]; c.Rect(x - 8, y - 10, 6, 5, sk); c.Rect(x - 8, y - 11, 6, 2, hr); c.Rect(x - 5, y - 8, 1, 1, Pal.Ink); c.Rect(x - 3, y - 8, 1, 1, Pal.Ink); double q = (S.T * 0.5 + x * 0.1) % 1; c.Blend(x + (int)(q * 5), y - 12 - (int)(q * 7), 0xFFFFFF, (int)(200 * (1 - q))); c.Blend(x + 1 + (int)(q * 5), y - 12 - (int)(q * 7), 0xFFFFFF, (int)(200 * (1 - q))); }
@@ -278,11 +305,15 @@ namespace PixelXmas
             p.Rect(8, by, 6, body, coat); p.Rect(8, by, 1, body, coatD); p.Rect(8, by + body - 1, 6, 1, coatD); if (L.Uni == 's') { p.Rect(11, by, 2, 4, 0xF4F7FC); p.Rect(12, by + 1, 1, 3, Pal.Red); } if (L.Uni == 'a') p.Rect(10, by + 2, 4, body - 2, Pal.GreenD); if (L.Uni == 'n' || L.Cut == 3 && L.Age != 1 && L.Uni == '-') p.Rect(8, by + body, 6, Math.Max(1, leg - 4), coat);
             p.Rect(8, hy, 7, hd, skin); p.Rect(8, hy, 7, 2, hair); p.Rect(8, hy, 2, L.Cut == 0 ? 3 : 5, hair); if (L.Cut == 1) p.Rect(7, hy + 1, 2, hd + 2, hair); if (L.Cut == 2) p.Rect(9, hy - 2, 3, 2, hair); if (L.Uni == 'n') p.Rect(8, hy, 7, 2, skin); if (L.Uni == 'z') p.Rect(10, hy + 2, 5, 2, 0x15182B); p.Set(11, hy + 3, L.Uni == 'z' ? 0xFFFFFF : Pal.Ink); p.Set(13, hy + 3, Pal.Ink); p.Set(12, hy + 5, Pix.Mix(skin, 0xA04040, 0.5)); if (L.Age == 2 && L.Cut > 1) p.Rect(10, hy + 5, 5, 3, 0xE8ECF6);
             if (hat >= 0) { if (L.Uni == 'c') p.Rect(8, hy - 3, 7, 4, hat); else if (L.Uni == 'k') { p.Rect(8, hy - 1, 7, 2, hat); p.Rect(7, hy - 3, 5, 2, hat); p.Rect(5, hy - 2, 2, 2, Pal.Snow1); } else { p.Rect(8, hy - 1, 7, 2, hat); p.Rect(L.Uni == 'r' ? 6 : 12, hy + 1, L.Uni == 'r' ? 11 : 5, 1, hat); } } else if (In == null && L.Age != 1) p.Rect(8, by, 6, 1, Pal.Coat[(L.Coat + 3) % 7]);
-            int ay = by + 1; switch (pose) { case 'W': int m = sw > 0 ? 1 : 0; p.Rect(12, ay + 2, 5, 2, coatD); p.Rect(16, ay + 1 + m, 2, 2, skin); break; case 'C': int u = sw > 0 ? 2 : 0; p.Rect(6, by - 3 - u, 2, 6 + u, coatD); p.Rect(14, by - 3 - (2 - u), 2, 6 + 2 - u, coatD); p.Rect(6, by - 5 - u, 2, 2, skin); p.Rect(14, by - 7 + u, 2, 2, skin); break; case 'T': p.Rect(12, ay + 3, 5, 2, coatD); p.Rect(16, ay + 3, 2, 2, skin); break; case 'U': p.Rect(12, by - 2 + (sw > 0 ? 2 : 0), 2, 5, coatD); break; case '1': case 'R': int a = (int)Math.Round(sw * 2); p.Rect(10 + a, ay + 1, 2, body - 3, coatD); p.Rect(10 + a, ay + body - 2, 2, 1, skin); break; default: p.Rect(10, ay + 1, 2, body - 3, coatD); p.Rect(10, ay + body - 2, 2, 1, skin); break; }
-            if (L.Age == 2 && pose == '1') { p.Rect(16, by + 4, 1, fy - by - 4, 0x8A5A3C); } return p.Outline(120);
+            int ay = by + 1, held = Held; if (held > 0 && held != 10)
+            {
+                int gx, gy; Grip(held, by, body, out gx, out gy); int sx0 = gx < 9 ? 9 : 11; p.Line(sx0, by + 1, gx, gy, coatD); p.Line(sx0, by + 2, gx, gy + 1, coatD); if (held == 21 || held == 6) p.Line(9, by + 3, gx, gy + 1, coatD); p.Rect(gx, gy, 2, 2, skin); if (pose == 'W' && gx < 9) { int m = sw > 0 ? 1 : 0; p.Rect(12, ay + 2, 5, 2, coatD); p.Rect(16, ay + 1 + m, 2, 2, skin); }
+            }
+            else switch (pose) { case 'W': int m = sw > 0 ? 1 : 0; p.Rect(12, ay + 2, 5, 2, coatD); p.Rect(16, ay + 1 + m, 2, 2, skin); break; case 'C': int u = sw > 0 ? 2 : 0; p.Rect(6, by - 3 - u, 2, 6 + u, coatD); p.Rect(14, by - 3 - (2 - u), 2, 6 + 2 - u, coatD); p.Rect(6, by - 5 - u, 2, 2, skin); p.Rect(14, by - 7 + u, 2, 2, skin); break; case 'T': case 'H': p.Rect(12, ay + 3, 5, 2, coatD); p.Rect(16, ay + 3, 2, 2, skin); break; case 'U': p.Rect(12, by - 2 + (sw > 0 ? 2 : 0), 2, 5, coatD); break; case '1': case 'R': int a = (int)Math.Round(sw * 2); p.Rect(10 + a, ay + 1, 2, body - 3, coatD); p.Rect(10 + a, ay + body - 2, 2, 1, skin); break; default: p.Rect(10, ay + 1, 2, body - 3, coatD); p.Rect(10, ay + body - 2, 2, 1, skin); break; }
+            return p.Outline(120);
         }
     }
-    public class Car { public Piece P; public Pix S; public double X, Y, V, StopX = double.NaN, StopT; public int Dir, Seed; public bool Held; }
+    public class Car { public Giant At; public int Side; public Carrier Boat; /* 在哪片水边等渡轮，或已经在哪条船上 */ public Piece P; public Pix S; public double X, Y, V, StopX = double.NaN, StopT; public int Dir, Seed; public bool Held; }
     public class Flyer { public Piece P; public Pix S; public double X, Y, V, T; public int Dir; }
     public class Nook { public int Kind, W, Seed; public double X; }
 }
