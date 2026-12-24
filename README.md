@@ -18,14 +18,18 @@
 
 状态是「场景 + 行进方向」，共 35 个有效状态。每种场景有一个热闹程度 ρ，无人雪山是 0，市中心是 1。转移概率写成：
 
-$$P(s \to s') \;\propto\; w_{s'} \cdot A(s,s') \cdot \exp\left(-\frac{(d\,(\rho_{s'}-\rho_s)-\delta)^2}{2\sigma^2}\right),\qquad \delta=0.25,\ \sigma=0.19$$
+```math
+P(s \to s') \;\propto\; w_{s'} \cdot A(s,s') \cdot \exp\left(-\frac{(d\,(\rho_{s'}-\rho_s)-\delta)^2}{2\sigma^2}\right),\qquad \delta=0.25,\ \sigma=0.19
+```
 
 - **高斯核**让每一屏大约前进 δ 那么多热闹，不会从雪山一步跳进闹市
 - **d = ±1** 是方向。走到深山必然掉头进城，走到闹市必然掉头出城，世界因此像呼吸一样来回
 - **A** 是相邻偏好：雪山旁多森林，江海旁多工厂；两片大型地形之间的 A 为 0，永远不会挨着
 - **w** 是未知数，用不动点迭代解出：
 
-$$w_{s'} \leftarrow w_{s'}\left(\frac{\pi^*_{s'}}{\pi_{s'}(P)}\right)^{0.8}$$
+```math
+w_{s'} \leftarrow w_{s'}\left(\frac{\pi^*_{s'}}{\pi_{s'}(P)}\right)^{0.8}
+```
 
 其中 π(P) 是当前矩阵的平稳分布，用幂迭代求，并取相邻两步的平均来消除周期性。迭代 160 轮后，21 种场景的长期占比与目标最多差 0.02 个百分点。
 
@@ -44,7 +48,9 @@ $$w_{s'} \leftarrow w_{s'}\left(\frac{\pi^*_{s'}}{\pi_{s'}(P)}\right)^{0.8}$$
 
 这三条链用同一个方法构造。给定目标占比 π 和对称核 K（两个状态有多容易互相过渡），求缩放系数 u，使
 
-$$P_{ij} = \frac{u_i\,K_{ij}\,u_j}{\pi_i},\qquad \sum_j P_{ij}=1$$
+```math
+P_{ij} = \frac{u_i\,K_{ij}\,u_j}{\pi_i},\qquad \sum_j P_{ij}=1
+```
 
 因为 K 对称，必有 π_i P_ij = π_j P_ji，即**细致平衡**，所以 π 就是平稳分布。解法是对称版的 Sinkhorn 缩放。换一个 K，就换一种性格：
 
@@ -65,7 +71,9 @@ $$P_{ij} = \frac{u_i\,K_{ij}\,u_j}{\pi_i},\qquad \sum_j P_{ij}=1$$
 
 风不是每帧乱跳，而是围绕当前天气的平均风力来回摆动：
 
-$$dW = \theta(\mu_{\text{天气}} - W)\,dt + \sigma_{\text{天气}}\sqrt{2\theta}\,dB,\qquad \theta = 0.35$$
+```math
+dW = \theta(\mu_{\text{天气}} - W)\,dt + \sigma_{\text{天气}}\sqrt{2\theta}\,dB,\qquad \theta = 0.35
+```
 
 ### 5. 种子：无限世界，处处可复现
 
