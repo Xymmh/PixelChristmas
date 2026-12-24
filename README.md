@@ -39,3 +39,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ## 制作
 
 由 Xymmh 提出想法和要求，代码与像素画由 Claude 编写。
+
+## 许可证
+
+[MIT](LICENSE)
