@@ -2,3 +2,5 @@ dist/设置.ini
 dist/_new.exe
 build_tmp.ps1
 promo/
+dist/配置.ini
+dist/旧配置备份/

@@ -33,7 +33,7 @@ namespace PixelXmas
 
     public class Kid : Body
     {
-        public KidLook Look = KidLook.Roll(); public Act State = Act.Idle; double t, target, speed, life, ph, blinkT, emoT = -1, sec, cool; int emo, phase, rounds; Kid foe; bool cursor; Snowman man; double ball, x0; Present gift; Prop home, fire, toy; bool stepL; int play, treat, lastAct = -1; double hold;
+        public KidLook Look = KidLook.Roll(); public Act State = Act.Idle; double t, target, speed, life, ph, blinkT, emoT = -1, sec, cool; int emo, phase, rounds; Kid foe; bool cursor; Snowman man; double ball, x0; Present gift; Prop home, fire, toy; bool stepL; int play, treat, lastAct = -1, head; double hold;
         static readonly string[] Plays = { "挂彩球", "围树跳舞", "许愿", "摇礼物", "敲门", "进屋取暖", "窗边招呼", "躲冰屋", "舔糖杖", "摇树", "躲猫猫", "拍路灯", "进店逛逛" }; Person guest;
         public int Phase { get { return phase; } }
         public bool Hidden { get { return State == Act.Play && phase == 2 && (play == 5 || play == 7 || play == 12); } }
@@ -53,7 +53,7 @@ namespace PixelXmas
             if (life <= 0) { Leave(); return; }
             if (S.Moving && X < S.VL + 25) { Catchup(); return; } // 落在镜头后面了，先跑上来
             if (D.Chance("kid.interact")) { Prop q = S.Toy(X); if (q != null) { Interact(q); return; } } // 附近没有物件就照常往下掷
-            int a = D.Pick(lastAct < 0 ? "kid.act" : "kid.next." + lastAct); lastAct = a; double dur = 1.5 + D.Exp("kid.do");
+            int a = D.Pick(lastAct < 0 ? "kid.act" : "kid.next." + lastAct); lastAct = a; double dur = 3 + D.Exp("kid.do");
             if (D.Chance("kid.emote.on")) Emote(D.Pick("kid.emote"), 1.8);
             // 条件不满足（没有篝火、没地方堆雪人）时退回散步；骰子结果照样记账
             switch (a)
@@ -103,14 +103,18 @@ namespace PixelXmas
                 case 2: q.Shine = 4; for (int i = 0; i < 14; i++) S.Puff(cx, q.Y - q.S.H + 12, 1, 0xFFE9A8, 30, 50); S.Say("有小孩对着圣诞树许了愿"); break;
                 case 4: if (phase == 1) { phase = 2; t = 2.6; ph = 0; q.Open(3, q.Who == 1 ? 1 : q.Who == 0 ? 0 : S.V.Int(2)); treat = D.Pick("knock.treat"); return; } hold = 9; Emote(0, 1.8); S.Say("长辈开门送了" + D.Get("knock.treat").Opts[treat]); break;
                 case 5: if (phase == 1) { phase = 2; t = 2 + D.Exp("kid.warm"); q.In.Add(this); return; } if (phase == 2) { phase = 3; t = 0.5; q.In.Remove(this); q.Open(1, -1); return; } Emote(4, 1.6); break;
-                case 12: if (phase == 1) { phase = 2; t = 4 + D.Exp("kid.warm"); guest = new Person(S, q.B, false); guest.Guest = true; guest.L.Age = 1; guest.L.Coat = Look.Coat; guest.L.Hair = Look.Hair; guest.L.Skin = Look.Skin; S.People.Add(guest); return; } if (guest != null) { guest.Remove(); guest = null; } S.Say("有小孩从" + q.B.Def.Name + "里跑出来"); break;
+                case 12: if (phase == 1) { phase = 2; t = 4 + D.Exp("kid.warm"); guest = Person.Enter(S, q.B, true); guest.L.Coat = Look.Coat; guest.L.Hair = Look.Hair; guest.L.Skin = Look.Skin; S.People.Add(guest); return; } if (guest != null && !guest.Gone) { if (!guest.Outside) { guest.Bye(); t = 0.1; return; } X = guest.X; Y = S.Ground(X); guest.Remove(); guest = null; } S.Say("有小孩从" + q.B.Def.Name + "里跑出来"); break;
                 case 7: if (phase == 1) { phase = 2; t = S.V.Range(4, 10); return; } break;
                 case 9: Emote(4, 1.4); Set(Act.Laugh, 1.4); return;
                 case 11: q.Shine = 5; break;
             }
             Set(Act.Cheer, 1.1);
         }
-        void Go(Act a) { double d = D.Normal("kid.go"); Set(a, 25); if (S.Moving) d += ((S.VL + S.VR) / 2 + 40 - X) * 0.3; target = Math.Max(S.VL + 12, Math.Min(S.VR - 12, X + d * (a == Act.Run ? 1.7 : 1))); }
+        /// 认准一个方向走，走到画面边上才折回来
+        void Go(Act a)
+        {
+            double d = 25 + Math.Abs(D.Normal("kid.go")) * (a == Act.Run ? 1.7 : 1); Set(a, 25); double lo = S.VL + (S.Moving ? S.VW * 0.12 : 12), hi = S.VR - 12; if (head == 0) head = X < (S.VL + S.VR) / 2 ? 1 : -1; if (head > 0 ? X + d > hi : X - d < lo) head = X - lo > hi - X ? -1 : 1; target = Math.Max(S.VL + 12, Math.Min(hi, X + head * d));
+        }
         void Leave()
         {
             Set(Act.Leave, 90); home = D.Chance("kid.home") ? S.House() : null; target = home != null ? home.X + home.Door : X < S.W / 2 ? -14 : S.W + 14;
@@ -172,8 +176,8 @@ namespace PixelXmas
         }
         public void Step(double dt)
         {
-            if (Ride != null) { ph += dt * 6; life -= dt; if (emoT > 0) emoT -= dt; if ((blinkT -= dt) < -0.13) blinkT = S.V.Range(1.5, 5); return; } if (S.Giants.Count > 0 && S.GiantAt(X) != null) X = S.Bank(X);
-            if (X < 24 && S.Moving && State != Act.Leave && State != Act.Run && State != Act.Walk && !Air) Catchup(); if (X < -60) { Gone = true; return; }
+            if (Ride != null) { ph += dt * 6; life -= dt; if (emoT > 0) emoT -= dt; if ((blinkT -= dt) < -0.13) blinkT = S.V.Range(1.5, 5); return; } if (S.Giants.Count > 0 && S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); }
+            if (X > S.W + 50) { Gone = true; return; } if (X < 24 && S.Moving && State != Act.Leave && State != Act.Run && State != Act.Walk && !Air) Catchup(); if (X < -60) { Gone = true; return; }
             hold -= dt; life -= dt; t -= dt; if (emoT > 0) emoT -= dt; if ((blinkT -= dt) < -0.13) blinkT = S.V.Range(1.5, 5);
             if ((sec += dt) >= 1) { sec -= 1; if (S.Ice(X) && (State == Act.Walk || State == Act.Run) && D.Chance("ice.slip")) { Set(Act.Fall, 1.6); return; } }
             switch (State)
@@ -255,7 +259,7 @@ namespace PixelXmas
         public Critter(Scene s, double x) : base(s, x) { Kind = D.Pick(s.InWild ? "wild.animal" : "animal.kind"); go = true; target = s.V.Range(s.VL + 20, s.VR - 20); t = 40; if (x > 0 && x < s.W) target = x + s.V.Range(-40, 40); target = s.Bound(x, target); }
         public void Step(double dt)
         {
-            life -= dt; t -= dt; if (X < -40) { Gone = true; return; } if (S.Giants.Count > 0) { if (S.GiantAt(X) != null) X = S.Bank(X); target = S.Bound(X, target); }
+            life -= dt; t -= dt; if (X < -40) { Gone = true; return; } if (S.Giants.Count > 0) { if (S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); } target = S.Bound(X, target); }
             if (go)
             {
                 double d = target - X; if (Math.Abs(d) < 2 || t < 0) { if (life <= 0) { Gone = true; return; } go = false; t = S.V.Range(1, 6); return; }

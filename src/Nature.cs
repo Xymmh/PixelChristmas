@@ -71,13 +71,17 @@ namespace PixelXmas
         }
 
         // ---------- 远景 ----------
-        public const int Over = 44; // 远景左右各伸出的渐隐宽度，让相邻两段自然搭接
+        public const int Over = 72; // 远景左右各伸出的渐隐宽度，让相邻两段自然搭接
         public static Pix Back(int scene, int width, int maxH, int seed)
         {
-            if (scene > 0 && scene < Flow.City || scene == 16 || scene == 17 || maxH < 24) return null; int w = width + 2 * Over; Pix p = new Pix(w, maxH);
+            if (scene == 16 || scene == 17 || maxH < 24) return null; int w = width + 2 * Over; Pix p = new Pix(w, maxH);
             switch (scene)
             {
                 case 0: Hills(p, 0.13, 0.05, seed, 0x93A9CC, 0xDCE8F6, 120); break;
+                case 1: Hills(p, 0.12, 0.05, seed, 0x93A9CC, 0xDCE8F6, 120); Skyline(p, 0.10, 0.24, seed + 1, 0); break;
+                case 2: Skyline(p, 0.16, 0.36, seed, 0); break; case 3: Hills(p, 0.14, 0.05, seed, 0x93A9CC, 0xDCE8F6, 140); Skyline(p, 0.10, 0.28, seed + 1, 0); Trees(p, 0.06, 0.13, seed + 2, 0x6C8FAA, 12, 0.35); break;
+                case 4: Skyline(p, 0.10, 0.26, seed, 1); break; case 5: Skyline(p, 0.30, 0.72, seed + 3, 0); Skyline(p, 0.18, 0.46, seed, 0); break;
+                case 6: Hills(p, 0.20, 0.07, seed, 0x8FA3C6, 0xD5E2F2, 130); Trees(p, 0.07, 0.16, seed + 2, 0x6C8FAA, 13, 0.4); break;
                 case 13: case 15: Hills(p, 0.24, 0.10, seed, 0x7F97BF, 0xC9D9EE, 130); Trees(p, 0.10, 0.24, seed + 1, 0x54808F, 10, 0.35); break;
                 case 14: Hills(p, 0.09, 0.06, seed, 0x9DB4D6, 0xD5E2F2, 90); break;
                 case 18: Peaks(p, 0.95, 4, seed, 0.42); break;
@@ -112,6 +116,20 @@ namespace PixelXmas
                     bool gully = Pix.Hash((x + (lit ? y : -y) / 2 + (int)(Pix.Hash(y / 4, 8, seed) * 4)) / 6, y / 8, seed + 3) < 0.2; bool snow = y > snowline ? !gully || down < 14 : gully && y > snowline * 0.35;
                     int c = snow ? (lit ? 0xEDF4FC : 0xB4C8E4) : lit ? 0x93A3C4 : 0x7585AA; c = Pix.Mix(c, 0x8FA6CC, haze + 0.3 * (1 - y / (h * p.H))); p.Set(x, p.H - 1 - y, c);
                 }
+            }
+        }
+        /// 远处的楼群剪影，两头渐矮；kind 1 是厂房和烟囱
+        static void Skyline(Pix p, double lo, double hi, int seed, int kind)
+        {
+            int x = 0; for (int k = 0; x < p.W; k++)
+            {
+                int w = 12 + (int)(Pix.Hash(k, 1, seed) * 20); double t = Pix.Hash(k, 2, seed); int h = (int)((lo + (hi - lo) * t * t) * p.H * Env(x + w / 2, p.W)); int c = Pix.Mix(0x8397BD, 0x9BAFD0, Pix.Hash(k, 3, seed)); if (h > 5)
+                {
+                    if (kind == 1 && t > 0.6) { for (int y = 0; y < h * 5 / 4; y++) p.Rect(x + w / 2, p.H - 1 - y, 4, 1, y / 7 % 3 == 2 ? 0xB9A3B4 : c); h = h / 2; }
+                    p.Rect(x, p.H - h, w, h, c); p.Rect(x, p.H - h, w, 1, 0xDCE8F6); p.Rect(x + w - 2, p.H - h + 1, 2, h - 1, Pix.Mix(c, 0x6A7CA6, 0.5)); if (kind == 0 && t > 0.75) p.Rect(x + w / 2, p.H - h - 6, 1, 6, c);
+                    for (int y = p.H - h + 4; y < p.H - 3; y += 5) for (int i = 3; i < w - 4; i += 4) if (Pix.Hash(x + i, y, seed) < 0.4) p.Rect(x + i, y, 2, 2, 0xD9DCE2);
+                }
+                x += w + (int)(Pix.Hash(k, 4, seed) * 7);
             }
         }
         /// 成片的远处针叶林剪影，树尖带雪

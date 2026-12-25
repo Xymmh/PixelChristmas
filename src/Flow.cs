@@ -61,15 +61,16 @@ namespace PixelXmas
         static void Refresh()
         {
             double h = 0; for (int a = 0; a < 2 * N; a++) if (Exists(a / 2, a % 2)) { double[] w = D.Get(Key(a / 2, a % 2)).W; for (int b = 0; b < N; b++) h = h * 1.000917 + w[b] * (a * 31 + b + 1); }
-            if (cum != null && h == sig) return; sig = h; double[] pi = Current(); cum = new double[2 * N]; double s = 0; for (int i = 0; i < 2 * N; i++) cum[i] = s += pi[i];
+            for (int d = 0; d < City; d++) foreach (double w in Zone.Weights(d)) h = h * 1.000917 + w * (d + 3); if (cum != null && h == sig) return; sig = h; double[] pi = Current(); cum = new double[2 * N]; double s = 0; for (int i = 0; i < 2 * N; i++) cum[i] = s += pi[i]; Zone.Solve(pi);
         }
         /// 种子自带场景：由种子的散列按平稳分布解码。所以只记种子就能回到同一段路，随机开局也符合长期占比
-        public static int Decode(uint seed) { Refresh(); double u = new Rng(seed ^ 0x3C6EF372A5A5UL).U() * cum[2 * N - 1]; int i = 0; while (i < 2 * N - 1 && u >= cum[i]) i++; while (i > 0 && !Exists(i / 2, i % 2)) i--; return i; }
+        public static int Decode(uint seed) { Refresh(); return Raw(seed); }
+        static int Raw(uint seed) { double u = new Rng(seed ^ 0x3C6EF372A5A5UL).U() * cum[2 * N - 1]; int i = 0; while (i < 2 * N - 1 && u >= cum[i]) i++; while (i > 0 && !Exists(i / 2, i % 2)) i--; return i; }
         /// 掷出下一个场景，再从本段种子派生的候选里挑第一个能解码成它的种子
-        public static uint Next(uint seed, int state)
+        public static uint Next(uint seed, int state, Area from)
         {
-            int b = D.Pick(Key(state / 2, state % 2)), want = b * 2 + Turn(b, state % 2); Rng r = new Rng(seed ^ 0x5EEDUL); uint c = 0;
-            for (int i = 0; i < 20000; i++) { c = (uint)(r.Next() >> 32); if (Decode(c) == want) break; } return c;
+            int b = D.Pick(Key(state / 2, state % 2)), want = b * 2 + Turn(b, state % 2); Rng r = new Rng(seed ^ 0x5EEDUL); uint c = 0, fit = 0; bool any = false; Refresh(); int area = b < City ? Zone.NextIn(b, Zone.Unit(state / 2, from == null ? 0 : from.Id), r) : -1; // 大区之内，再按亲疏程度挑具体地区
+            for (int i = 0; i < 60000; i++) { c = (uint)(r.Next() >> 32); if (Raw(c) != want) continue; if (area < 0 || Zone.Decode(c, b) == area) return c; if (!any) { any = true; fit = c; } } return any ? fit : c;
         }
 
         /// 对称核 + 对角缩放：P(i→j) = u_i·K(i,j)·u_j / π_i，解出的矩阵长期占比恰好是 π，且满足细致平衡
@@ -98,7 +99,7 @@ namespace PixelXmas
             for (int i = 0; i < steps; i++) { int a = st / 2; c[a]++; int z = a >= Giant ? 3 : a >= City ? 0 : a == 0 || a == 6 ? 1 : 2; zone[z]++; if (z == last) run++; else { if (last >= 0) runs[last].Add(run); last = z; run = 1; } int b = D.Pick(Key(a, st % 2)); double d = Math.Abs(Rho[a] - Rho[b]); jump += d; if (d > 0.5) big++; if (a == b) same++; st = b * 2 + Turn(b, st % 2); }
             D.R = old; s.AppendFormat("场景转移：走 {0} 屏\r\n", steps); for (int i = 0; i < N; i++) s.AppendFormat("    {0}: 目标 {1:0.0}%  矩阵平稳分布 {2:0.0}%  实测 {3:0.0}%\r\n", Names[i], Share[i], m[i] * 100, 100.0 * c[i] / steps);
             string[] zn = { "自然", "乡村与景区", "城市", "大型地形" }; for (int z = 0; z < 4; z++) { runs[z].Sort(); double sum = 0; foreach (int r in runs[z]) sum += r; int n = runs[z].Count; s.AppendFormat("    {0}: 占 {1:0.0}%  连续长度 平均 {2:0.0} 屏，95% 不超过 {3} 屏，最长 {4} 屏\r\n", zn[z], 100.0 * zone[z] / steps, sum / Math.Max(1, n), n == 0 ? 0 : runs[z][(int)(n * 0.95)], n == 0 ? 0 : runs[z][n - 1]); }
-            s.AppendFormat("    每屏热闹程度平均变化 {0:0.000}，突变（超过 0.5）占 {1:0.00}%，连续两屏相同占 {2:0.0}%\r\n", jump / steps, 100.0 * big / steps, 100.0 * same / steps); return s.ToString();
+            s.AppendFormat("    每屏热闹程度平均变化 {0:0.000}，突变（超过 0.5）占 {1:0.00}%，连续两屏相同占 {2:0.0}%\r\n", jump / steps, 100.0 * big / steps, 100.0 * same / steps); s.Append(Zone.Report(steps, seed)); return s.ToString();
         }
     }
 }

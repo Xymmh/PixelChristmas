@@ -7,6 +7,9 @@ namespace PixelXmas
     public class Pix
     {
         public readonly int W, H; public readonly int[] P; public int OX; // OX：镜头横向偏移，绘制时自动减去
+        // 裁剪罩：从世界坐标 MX 起，每列只有 [MT, MB) 之间能画。洞穴、隧道、水底里的东西都套着罩子画，不会画到洞外
+        public int[] MT, MB; public int MX; public void Mask(int x, int[] top, int[] bottom) { MX = x; MT = top; MB = bottom; } public void NoMask() { MT = MB = null; }
+        bool Out(int x, int y) { x += OX - MX; return (uint)x >= (uint)MT.Length || y < MT[x] || y >= MB[x]; }
         public Pix(int w, int h) { W = w; H = h; P = new int[w * h]; }
         public void Clear() { Array.Clear(P, 0, P.Length); }
         public static int C(int rgb, int a) { return (a << 24) | (rgb & 0xFFFFFF); }
@@ -25,14 +28,14 @@ namespace PixelXmas
             }
         }
         /// 不透明像素
-        public void Set(int x, int y, int rgb) { x -= OX; if ((uint)x < (uint)W && (uint)y < (uint)H) P[y * W + x] = unchecked((int)0xFF000000) | (rgb & 0xFFFFFF); }
+        public void Set(int x, int y, int rgb) { x -= OX; if ((uint)x < (uint)W && (uint)y < (uint)H && (MT == null || !Out(x, y))) P[y * W + x] = unchecked((int)0xFF000000) | (rgb & 0xFFFFFF); }
         public void Erase(int x, int y) { if ((uint)x < (uint)W && (uint)y < (uint)H) P[y * W + x] = 0; }
         public bool Has(int x, int y) { return (uint)x < (uint)W && (uint)y < (uint)H && (P[y * W + x] >> 24) != 0; }
         /// 半透明叠加，a: 0..255
         public void Blend(int x, int y, int rgb, int a)
         {
             if (a >= 255) { Set(x, y, rgb); return; }
-            x -= OX; if ((uint)x >= (uint)W || (uint)y >= (uint)H || a <= 0) return;
+            x -= OX; if ((uint)x >= (uint)W || (uint)y >= (uint)H || a <= 0 || MT != null && Out(x, y)) return;
             int i = y * W + x; uint d = (uint)P[i]; uint ia = (uint)(255 - a);
             uint r = (uint)((((rgb >> 16) & 255) * a + ((d >> 16) & 255) * ia) / 255), g = (uint)((((rgb >> 8) & 255) * a + ((d >> 8) & 255) * ia) / 255);
             uint b = (uint)(((rgb & 255) * a + (d & 255) * ia) / 255), na = (uint)((255 * a + (d >> 24) * ia) / 255);
@@ -67,7 +70,7 @@ namespace PixelXmas
                     int sx = flip ? w - 1 - i : i, sy = j;
                     if (rot) { int t = sx; sx = sy; sy = t; }
                     int c = s.P[sy * s.W + sx]; int a = (int)((uint)c >> 24); if (a == 0) continue;
-                    int dx = x + i, dy = y + j; if ((uint)dx >= (uint)W || (uint)dy >= (uint)H) continue;
+                    int dx = x + i, dy = y + j; if ((uint)dx >= (uint)W || (uint)dy >= (uint)H || MT != null && Out(dx, dy)) continue;
                     if (a == 255 && alpha == 255) { P[dy * W + dx] = c; continue; }
                     // 源已预乘
                     int k = dy * W + dx; uint d = (uint)P[k]; uint ea = (uint)(a * alpha / 255), ia = 255 - ea, u = (uint)c, al = (uint)alpha;

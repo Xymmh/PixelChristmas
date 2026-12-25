@@ -98,9 +98,8 @@ namespace PixelXmas
             grp = "世界";
             Tab("terrain.step", "地形起伏", "下降 平坦 上升", 27, 46, 27);
             Con("terrain.run", "台阶长度(方块)", "指数", 7, 0);
-            Tab("block", "地下方块", "泥土 碎石 煤矿 金矿 红宝石 钻石", 81, 10, 4.5, 2.2, 1.5, 0.8);
-            Tab("block.deep", "深处方块", "泥土 碎石 煤矿 金矿 红宝石 钻石", 22, 62, 7.5, 4, 2.5, 2);
-            Tab("struct", "场景物件", "小松树 大松树 枯树 木屋 冰屋 路灯 篝火 糖果手杖 冰湖 灌木", 23, 21, 7, 11, 6, 10, 6, 6, 5, 5);
+            Tab("block", "地下方块", "泥土 碎石 煤矿 金矿 红宝石 钻石", 94, 4, 1, 0.5, 0.3, 0.2);
+            Tab("block.deep", "深处方块", "泥土 碎石 煤矿 金矿 红宝石 钻石", 5, 92, 1.4, 0.8, 0.4, 0.4);
             Con("struct.gap", "物件间距(像素)", "正态", 17, 10);
             Tab("pine.tone", "松树颜色", "翠绿 蓝杉 墨绿 雪白 粉樱", 46, 26, 18, 8, 2);
             Con("pine.size", "松树高度系数", "正态", 1, 0.13);
@@ -132,7 +131,7 @@ namespace PixelXmas
             Tab("kid.act", "来到之后先做什么", "散步 奔跑 发呆 堆雪人 打雪仗 躺雪天使 接雪花 滑雪橇 蹦跳 烤火 挥手", 19, 11, 8, 18, 15, 6, 6, 6, 5, 3, 3);
             { double[][] m = Flow.Kid(T["kid.act"].W); string[] o = T["kid.act"].Opts; for (int i = 0; i < o.Length; i++) Tab("kid.next." + i, "刚做完“" + o[i] + "”之后", string.Join(" ", o), m[i]); }
             Con("kid.go", "想走多远(像素)", "正态", 0, 95);
-            Con("kid.do", "一件事做多久(秒)", "指数", 4, 0);
+            Con("kid.do", "一件事做多久(秒)", "指数", 7, 0);
             Tab("kid.emote", "头顶表情", "爱心 音符 雪花 感叹 笑脸 星星", 24, 24, 16, 10, 18, 8);
             Bern("kid.emote.on", "做事时冒出表情", 35);
             Bern("kid.home", "离开时回木屋(否则走出屏幕)", 55);
@@ -158,8 +157,8 @@ namespace PixelXmas
             grp = "自然场景";
             for (int i = 0; i < 6; i++) Tab("wild." + (i + 7), Flow.Names[i + 7] + "里有什么", Nature.Items, Nature.W[i]);
             Bern("wild.xmas", "野外这一段有圣诞树", 40);
-            Tab("wild.deep", "野外地下深层", "实土 地下河 矿道 熔岩河", 46, 26, 18, 10);
-            Tab("wild.under", "野外地下浅层", "实土 钟乳石洞 水晶洞 兔子窝 冬眠的熊 化石层 宝藏 蘑菇洞 蚁穴 古墓 地热温泉 管线井 陶俑坑", 34, 12, 9, 11, 10, 7, 2, 7, 5, 1, 2, 0, 0);
+            Tab("wild.deep", "野外地下深层", "实土 地下河 矿道 熔岩河", 68, 16, 10, 6);
+            Tab("wild.under", "野外地下浅层", "实土 钟乳石洞 水晶洞 兔子窝 冬眠的熊 化石层 宝藏 蘑菇洞 蚁穴 古墓 地热温泉 管线井 陶俑坑", 68, 6, 4, 6, 5, 3, 1, 3, 2, 0.5, 1.5, 0, 0);
             Bern("wild.cable", "雪山上有缆车", 45);
             Tab("wild.animal", "野外小动物", "狐狸 雪兔 企鹅 绵羊 小白熊 麋鹿", 22, 26, 5, 5, 12, 30);
             Tab("wild.hold", "徒步的人带什么", "空手 背包 登山杖 滑雪板 热咖啡 遛狗", 14, 30, 26, 14, 8, 8);
@@ -170,22 +169,26 @@ namespace PixelXmas
             Bern("giant.cross", "小孩走到岸边愿意过去", 45);
 
             grp = "街区";
-            double[][] place = { new double[] { 42, 32, 18, 8 }, new double[] { 20, 59, 20, 1 }, new double[] { 8, 72, 18, 2 }, new double[] { 14, 62, 19, 5 }, new double[] { 7, 62, 17, 14 }, new double[] { 5, 76, 16, 3 }, new double[] { 23, 45, 16, 16 } };
-            for (int i = 0; i < 7; i++) Tab("place." + i, CityData.Districts[i] + "里放什么", "自然景物 建筑 街道设施 大型设施", place[i]);
-            for (int i = 0; i < 7; i++) { List<string> n = new List<string>(); List<double> w = new List<double>(); foreach (BldDef b in CityData.Blds) if (CityData.Weight(b, i) > 0) { n.Add(b.Name); w.Add(CityData.Weight(b, i)); } Tab("bld." + i, CityData.Districts[i] + "的建筑", string.Join(" ", n.ToArray()), w.ToArray()); }
-            string[] bigw = { "0 0 30 5 0 0 30 5 5 25 0 5", "10 25 5 0 0 0 20 10 25 0 0 5", "25 40 0 0 0 0 0 10 0 0 5 10", "10 15 5 0 5 5 20 5 30 0 0 5", "0 0 15 22 18 20 0 20 0 0 0 5", "20 20 5 0 5 0 10 25 0 0 0 15", "25 18 3 0 12 0 14 0 0 10 16 2" };
-            for (int i = 0; i < 7; i++) { string[] a = bigw[i].Split(' '); List<string> n = new List<string>(); List<double> w = new List<double>(); for (int j = 0; j < 12; j++) if (a[j] != "0") { n.Add(CityMore.Big[j]); w.Add(double.Parse(a[j])); } Tab("big." + i, CityData.Districts[i] + "的大型设施", string.Join(" ", n.ToArray()), w.ToArray()); }
-            { double[] w = new double[CityData.Street.Count]; for (int i = 0; i < w.Length; i++) w[i] = 4; Tab("street.item", "街道设施", string.Join(" ", CityData.Street.ToArray()), w); w = new double[CityData.Cars.Count]; for (int i = 0; i < w.Length; i++) w[i] = i < 4 ? 14 : 5; Tab("car.kind", "路过的车辆", string.Join(" ", CityData.Cars.ToArray()), w); Tab("fly.kind", "天上飞过的", string.Join(" ", CityData.Fly.ToArray()), 18, 15, 16, 24, 11, 9, 5, 2); }
+            foreach (List<Area> l in Zone.In) { List<string> n = new List<string>(); List<double> w = new List<double>(); foreach (Area a in l) { n.Add(a.Name); w.Add(a.Share); } Tab("area." + l[0].District, CityData.Districts[l[0].District] + "分成哪些地区", string.Join(" ", n.ToArray()), w.ToArray()); }
+            foreach (Area a in Zone.All) { if (a.Core.Length > 1) Tab("core." + a.Id, a.Name + "的核心", string.Join(" ", a.Core), a.CoreW); Tab("in." + a.Id, a.Name + "里有什么", string.Join(" ", a.Names), a.W); Tab("st." + a.Id, a.Name + "的街道设施", string.Join(" ", a.Street), a.StreetW); }
+            Con("row.len", "同类建筑成排的长度(倍数)", "指数", 1, 0);
+            // 花木：越靠近市中心越整齐，木屋、冰屋、篝火只在乡村和景区出现
+            double[][] plant = { new double[] { 24, 20, 10, 14, 5, 1, 7, 1, 6, 12 }, new double[] { 27, 18, 7, 2, 3, 17, 0, 5, 2, 19 }, new double[] { 20, 6, 3, 0, 0, 34, 0, 20, 0, 17 }, new double[] { 26, 22, 6, 0, 1, 20, 0, 5, 2, 18 }, new double[] { 26, 18, 12, 0, 0, 24, 0, 1, 0, 19 }, new double[] { 22, 9, 4, 0, 0, 36, 0, 12, 0, 17 }, new double[] { 21, 19, 5, 10, 7, 9, 8, 8, 5, 8 } };
+            for (int i = 0; i < 7; i++) Tab("plant." + i, CityData.Districts[i] + "的花木", "小松树 大松树 枯树 木屋 冰屋 路灯 篝火 糖果手杖 冰湖 灌木", plant[i]);
+            for (int i = 0; i < Zone.Belts.Length; i++) { List<string> n = new List<string>(); List<double> w = new List<double>(); foreach (string t in Zone.BeltText[i].Split(' ')) { string[] q = t.Split(':'); n.Add(q[0]); w.Add(double.Parse(q[1])); } Tab("belt." + i, "过渡带·" + Zone.Belts[i], string.Join(" ", n.ToArray()), w.ToArray()); }
+            { double[] w = new double[CityData.Street.Count]; w = new double[CityData.Cars.Count]; for (int i = 0; i < w.Length; i++) w[i] = i < 4 ? 14 : 5; Tab("car.kind", "路过的车辆", string.Join(" ", CityData.Cars.ToArray()), w); Tab("fly.kind", "天上飞过的", string.Join(" ", CityData.Fly.ToArray()), 18, 15, 16, 24, 11, 9, 5, 2); }
 
             grp = "建筑与上下层";
             Tab("bld.height", "楼层高度", "最矮 偏矮 偏高 最高", 28, 28, 26, 18);
-            Tab("bld.base", "地下层数", "没有 一层 两层", 30, 40, 30);
+            Tab("bld.base", "地下层数", "没有 一层 两层", 56, 34, 10);
             Tab("bld.view", "外观", "剖面 落地窗 普通窗", 52, 28, 20);
+            Tab("bld.paint", "外墙颜色", "本色 第2色 第3色 第4色 第5色", 28, 18, 18, 18, 18);
             Tab("bld.shaft", "上下楼方式", "楼梯 电梯 梯子", 50, 32, 18);
             Tab("bld.roof", "平屋顶上的东西", "空着 水箱 空调外机 天线 充气雪人 太阳能板", 22, 18, 20, 16, 10, 14);
-            Tab("deep", "地下深层", "实土 地铁 下水道 地下河 矿道 熔岩河", 30, 24, 13, 13, 14, 6);
-            Tab("under", "地下浅层", "实土 钟乳石洞 水晶洞 兔子窝 冬眠的熊 化石层 宝藏 蘑菇洞 蚁穴 古墓 地热温泉 管线井 陶俑坑", 28, 8, 6, 7, 6, 6, 4, 7, 6, 4, 6, 7, 5);
-            Tab("air", "高架层", "没有 缆车 高架轻轨", 66, 16, 18);
+            double[][] deep = { new double[] { 72, 0, 0, 20, 8, 0 }, new double[] { 62, 20, 14, 4, 0, 0 }, new double[] { 54, 30, 16, 0, 0, 0 }, new double[] { 58, 26, 12, 4, 0, 0 }, new double[] { 68, 4, 21, 0, 7, 0 }, new double[] { 44, 40, 16, 0, 0, 0 }, new double[] { 66, 0, 0, 22, 4, 8 } }, air = { new double[] { 94, 6, 0 }, new double[] { 80, 0, 20 }, new double[] { 72, 0, 28 }, new double[] { 74, 0, 26 }, new double[] { 88, 0, 12 }, new double[] { 62, 0, 38 }, new double[] { 60, 40, 0 } };
+            for (int i = 0; i < 7; i++) { Tab("deep." + i, CityData.Districts[i] + "的地下深层", "实土 地铁 下水道 地下河 矿道 熔岩河", deep[i]); Tab("air." + i, CityData.Districts[i] + "的高架层", "没有 缆车 高架轻轨", air[i]); }
+            Tab("deep.mine", "矿山的地下深层", "实土 地铁 下水道 地下河 矿道 熔岩河", 22, 0, 0, 4, 68, 6);
+            Tab("under", "地下浅层", "实土 钟乳石洞 水晶洞 兔子窝 冬眠的熊 化石层 宝藏 蘑菇洞 蚁穴 古墓 地热温泉 管线井 陶俑坑", 66, 3.5, 2, 4, 3, 3, 1.5, 3, 2.5, 2, 2.5, 4, 3);
 
             grp = "突发事件";
             Tab("event", "城里发生的事", "停电 火警 急救 派对 抓小偷 求婚 送快递", 14, 13, 14, 19, 12, 12, 16);
@@ -196,9 +199,12 @@ namespace PixelXmas
             Tab("person.hold", "出门带什么", "空手 雨伞 购物袋 手机 遛狗 气球 婴儿车 行李箱 热咖啡 滑雪板", 30, 11, 13, 12, 9, 6, 5, 6, 6, 2);
             Con("bld.people", "一栋楼里的人数", "泊松", 0, 0); Con("metro.off", "每班地铁下车人数", "泊松", 2, 0);
             Tab("person.age", "居民年龄", "成人 孩子 老人", 62, 20, 18);
-            Tab("person.next", "忙完之后", "同一间换件事 换个房间 出门", 40, 45, 15);
-            Tab("street.next", "走在街上时", "进附近的楼 继续散步 停下看看 和人聊天", 44, 32, 14, 10);
-            Con("person.stay", "一件事做多久(秒)", "指数", 9, 0);
+            for (int i = 0; i < 8; i++) Con("life.stay." + i, "做一次“" + Life.Names[i] + "”的典型秒数", "指数", Life.Mean[i], 0);
+            for (int i = 0; i < 8; i++) Tab("life.next." + i, "住户刚做完“" + Life.Names[i] + "”之后", string.Join(" ", Life.Names), Life.Home[i]);
+            Bern("life.out", "住户忙完一件事就出门", 9);
+            Tab("life.staff", "店员忙完手上的事", "继续守着 去旁边忙一趟 歇口气", 60, 29, 11);
+            Tab("life.guest", "客人看完一处", "再看一处 找地方坐坐 去柜台 走了", 46, 20, 18, 16);
+            Tab("street.plan", "街上的人有什么打算", "去前面的楼里 一路走过 停下看风景 遇到人聊几句", 50, 28, 11, 11);
             Con("ev.car", "车辆间隔(秒)", "指数", 13, 0); Con("ev.fly", "飞行物间隔(秒)", "指数", 45, 0); Con("ev.train", "地铁间隔(秒)", "指数", 12, 0);
 
             grp = "雪仗与冰面";
@@ -222,7 +228,7 @@ namespace PixelXmas
             Bern("snowman.alive", "雪人活过来", 6);
 
             grp = "事件";
-            Con("ev.santa", "圣诞老人间隔(秒)", "指数", 150, 0);
+            Con("santa.wait", "圣诞老人间隔(秒，另加固定的 300)", "指数", 600, 0);
             Con("ev.star", "流星间隔(秒)", "指数", 50, 0);
             Con("ev.aurora", "极光间隔(秒)", "指数", 210, 0);
             Con("ev.fight", "全员雪仗间隔(秒)", "指数", 130, 0);
@@ -232,7 +238,7 @@ namespace PixelXmas
             Tab("animal.kind", "小动物种类", "狐狸 雪兔 企鹅 绵羊 小白熊", 27, 28, 21, 17, 7);
             Tab("santa.deer", "驯鹿数量", "2头 3头 4头 6头", 28, 38, 25, 9);
             Bern("santa.nose", "领头鹿是红鼻子", 40);
-            Bern("santa.drop", "雪橇每秒掉下礼物", 45);
+            Tab("santa.gifts", "每趟扔下几件礼物", "不扔 1件 2件 3件", 20, 50, 23, 7);
             Tab("gift.color", "礼物颜色", "红金 绿红 蓝白 紫金", 34, 28, 24, 14);
             Bern("gift.chase", "小孩去追礼物", 40);
             Tab("gift.inside", "礼物里的东西", "彩带 爱心 糖果 星星 煤球", 34, 24, 22, 14, 6);
@@ -251,6 +257,8 @@ namespace PixelXmas
             t.Obs[i]++; t.N++; Bits -= Math.Log(t.W[i] / sum, 2);
             return i;
         }
+        /// 结果由种子决定的抽选，只记账
+        public static void Note(string key, int i) { Table t = Get(key); t.Obs[i]++; t.N++; Bits -= Math.Log(t.W[i] / t.Sum(), 2); }
         public static bool Chance(string key) { return Pick(key) == 0; }
         public static double Exp(string key, double scale = 1)
         {
@@ -299,13 +307,10 @@ namespace PixelXmas
 
         // ---- 概率配置文件 ----
         static string F(double d) { return d.ToString("0.####", CultureInfo.InvariantCulture); }
-        public static void SaveIni(string path)
+        /// 全部概率项的文本，接在配置文件的界面设置后面
+        public static string IniText()
         {
-            StringBuilder b = new StringBuilder();
-            b.AppendLine("# 像素圣诞 · 概率配置");
-            b.AppendLine("# 改完保存，在控制台点“重新载入概率”即可生效；删掉本文件会恢复默认。");
-            b.AppendLine("# 权重不必加起来等于 100，程序会自动归一化。");
-            string g = null;
+            StringBuilder b = new StringBuilder(); string g = null;
             foreach (Table t in Tables)
             {
                 if (t.Group != g) { g = t.Group; b.AppendLine().AppendLine("# ======== " + g + " ========"); }
@@ -320,26 +325,34 @@ namespace PixelXmas
                 b.AppendLine("# " + c.Title + (c.Kind == "指数" ? "（指数分布：平均值）" : "（正态分布：平均值, 标准差）"));
                 b.AppendLine(c.Key + " = " + F(c.A) + (c.Kind == "指数" ? "" : ", " + F(c.B)));
             }
-            File.WriteAllText(path, b.ToString(), new UTF8Encoding(true));
+            return b.ToString();
         }
-        /// 新版本增加的概率项补写到旧配置末尾，不动用户已有的内容
-        public static void AppendMissing(string path)
+        /// 新版本增加的概率项，补在已有配置的末尾；没有缺的就返回空串
+        public static string MissingText(string old)
         {
-            string old; Encoding enc; using (StreamReader sr = new StreamReader(path, new UTF8Encoding(false), true)) { old = sr.ReadToEnd(); enc = sr.CurrentEncoding; } StringBuilder b = new StringBuilder(); Predicate<string> has = delegate(string k) { return System.Text.RegularExpressions.Regex.IsMatch(old, @"(?m)^\s*" + System.Text.RegularExpressions.Regex.Escape(k) + @"\s*="); };
+            StringBuilder b = new StringBuilder(); Predicate<string> has = delegate(string k) { return System.Text.RegularExpressions.Regex.IsMatch(old, @"(?m)^\s*" + System.Text.RegularExpressions.Regex.Escape(k) + @"\s*="); };
             foreach (Table t in Tables) if (!has(t.Key)) { string[] s = new string[t.Bool ? 1 : t.W.Length]; for (int i = 0; i < s.Length; i++) s[i] = F(t.Def[i]); b.AppendLine("# " + t.Title + (t.Bool ? "（发生的百分比）" : "：" + string.Join(" / ", t.Opts))).AppendLine(t.Key + " = " + string.Join(", ", s)); }
             foreach (Cont c in Conts) if (c.Kind != "泊松" && c.Key != "kid.arrive" && c.Key != "wind.noise" && !has(c.Key)) b.AppendLine("# " + c.Title + (c.Kind == "指数" ? "（指数分布：平均值）" : "（正态分布：平均值, 标准差）")).AppendLine(c.Key + " = " + F(c.DefA) + (c.Kind == "指数" ? "" : ", " + F(c.DefB)));
-            if (b.Length > 0) File.AppendAllText(path, "\r\n# ======== 新增项目 ========\r\n" + b, enc); // 沿用文件原来的编码
+            return b.ToString();
         }
+        /// 旧版的默认值。从旧配置升级时，用户没改过的项目跟着换成新默认值，改过的保留
+        static readonly Dictionary<string, string> Before = new Dictionary<string, string> { { "kid.do", "4" }, { "block", "81,10,4.5,2.2,1.5,0.8" }, { "block.deep", "22,62,7.5,4,2.5,2" }, { "wild.deep", "46,26,18,10" }, { "wild.under", "34,12,9,11,10,7,2,7,5,1,2,0,0" }, { "bld.base", "30,40,30" }, { "deep", "30,24,13,13,14,6" }, { "under", "28,8,6,7,6,6,4,7,6,4,6,7,5" } };
         /// 返回无法识别的行，供界面提示
-        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|district|go\..*)$"); // 旧版本的项目，已被新的转移矩阵取代
-        public static List<string> LoadIni(string path)
+        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|district|go\..*|person\.next|person\.stay|street\.next|struct|deep|air|street\.item|ev\.santa|santa\.drop|(place|bld|big)\.[0-6])$"); // 旧版本的项目，已被新的转移矩阵取代
+        /// 去掉已经不用的旧项目和它上面那行说明
+        public static string Prune(string t)
+        {
+            List<string> o = new List<string>(); bool cut = false; foreach (string l in t.Split('\n')) { int e = l.IndexOf('='); string s = l.TrimStart(); if (e > 0 && s != "" && s[0] != '#' && Retired.IsMatch(l.Substring(0, e).Trim())) { cut = true; if (o.Count > 0 && o[o.Count - 1].StartsWith("# ") && o[o.Count - 1].IndexOf("====") < 0) o.RemoveAt(o.Count - 1); } else o.Add(l); }
+            return cut ? string.Join("\n", o.ToArray()) : t;
+        }
+        public static List<string> LoadIni(string path, bool legacy = false)
         {
             List<string> bad = new List<string>(); HashSet<string> set = new HashSet<string>(); if (!File.Exists(path)) { Defaults(set); return bad; }
             foreach (string raw in File.ReadAllLines(path))
             {
                 string line = raw.Trim(); if (line == "" || line[0] == '#') continue;
                 int eq = line.IndexOf('='); if (eq < 0) { bad.Add(line); continue; }
-                string key = line.Substring(0, eq).Trim(); if (Retired.IsMatch(key)) continue; string[] parts = line.Substring(eq + 1).Split(',');
+                string key = line.Substring(0, eq).Trim(); if (key.StartsWith("set.") || Retired.IsMatch(key)) continue; string was; if (legacy && Before.TryGetValue(key, out was) && was == line.Substring(eq + 1).Replace(" ", "")) continue; string[] parts = line.Substring(eq + 1).Split(',');
                 double[] v = new double[parts.Length]; bool ok = true; double sum = 0;
                 for (int i = 0; i < v.Length; i++)
                 {

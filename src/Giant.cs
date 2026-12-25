@@ -30,7 +30,7 @@ namespace PixelXmas
         {
             "ovL obL ovM oth ovR orN", "ipB uwH orN osh ugX tmW", "orP orN odh ovG ivR orS", "zdK zpK crS cmG lgm cmW", "sfB nmH cvR srC rgB cmW", "sfW sfB srC sth svR smD", "ovT oth lkS orS lgB opB", "srC smT skS srG sgm smG"
         };
-        public int Kind, W, Seed; public double X; public Pix Behind, Bed; public int Rise, Floor, Rim; public int[] Prof; public readonly List<Carrier> Boats = new List<Carrier>(); public readonly List<Worker> Men = new List<Worker>(); public List<int> Gaps = new List<int>();
+        public int Kind, W, Seed; public double X; public Pix Behind, Bed; public int[] MT, MB; public int Rise, Floor, Rim; public int[] Prof; public readonly List<Carrier> Boats = new List<Carrier>(); public readonly List<Worker> Men = new List<Worker>(); public List<int> Gaps = new List<int>();
         public double X1 { get { return X + W; } }
         public static char Place(int kind, int job) { return Spec[kind].Split(' ')[job][0]; } public static char Uni(int kind, int job) { return Spec[kind].Split(' ')[job][1]; } public static char Tool(int kind, int job) { return Spec[kind].Split(' ')[job][2]; }
         public string JobText { get { List<string> l = new List<string>(); foreach (Worker w in Men) l.Add(Jobs[Kind].Split(' ')[w.Job]); return string.Join("、", l.ToArray()); } }
@@ -65,7 +65,7 @@ namespace PixelXmas
             int[][] cs = { new int[] { 0x5BA6B4, 0x24546E, 0x8C8672 }, new int[] { 0x3F8CC4, 0x12264E, 0xC9B98E }, new int[] { 0x5AB2C8, 0x1F4F74, 0x7A8468 }, new int[0], new int[0], new int[0], new int[] { 0x647F5A, 0x2C3C33, 0x54463C } }; int[] k = cs[Kind]; Pix p = new Pix(W, d);
             for (int x = 0; x < W; x++)
             {
-                int bed = 5 + (int)(4 * Math.Sin(x * 0.021 + Seed) + 3 * Pix.Hash(x / 5, 1, Seed)); if (Kind == 6) bed += d / 3; double edge = Math.Min(x, W - 1 - x); if (edge < 26) bed = Math.Max(bed, (int)(d * (1 - edge / 26.0)) - 6);
+                int bed = 5 + (int)(4 * Math.Sin(x * 0.021 + Seed) + 3 * Pix.Hash(x / 5, 1, Seed)); if (Kind == 6) bed += d / 3; double edge = Math.Min(x, W - 1 - x); if (edge < 26) bed = Math.Max(bed, (int)(d * (1 - edge / 26.0)) - 6); if (MT == null) { MT = new int[W]; MB = new int[W]; } MT[x] = Floor; MB[x] = Floor + 2 + d - Math.Max(0, bed); // 鱼和鲸只在水里，游到岸坡就被挡住
                 for (int y = 0; y < d; y++) { bool b = y > d - bed; p.Set(x, y, b ? Pix.Mix(k[2], Pix.Mix(k[2], 0x1C2444, 0.45), Pix.Hash(x / 2, y / 2, Seed) * 0.6 + (y - d + bed) / 40.0) : Pix.Mix(k[0], k[1], y / 4 * 4 / (double)d + (Pix.Hash(x / 6, y / 3, Seed) < 0.18 ? 0.06 : 0))); }
                 if (Kind != 0 && Pix.Hash(x / 3, 7, Seed) > 0.86 && x % 3 == 0) { int h = 4 + H(x, 8, Kind == 2 ? 15 : 9); for (int y = 0; y < h; y++) p.Set(x + (y / 3 % 2), d - bed - y, Kind == 1 ? new int[] { 0xE4688A, 0xF09A5C, 0xB06AD0 }[x / 3 % 3] : 0x4F8F62); }
                 if (Kind == 0 && Pix.Hash(x / 9, 5, Seed) > 0.8) { int u = x % 9; int h = u < 1 || u > 7 ? 2 : 5; p.Rect(x, d - bed - h + 1, 1, h, u < 3 ? 0xA8A290 : 0x7C776A); }
@@ -139,15 +139,15 @@ namespace PixelXmas
         /// 从左右两头选一个能站人的入口；两头都不行就返回 NaN
         double Entry(double l, double r) { bool a = V.U() < 0.5; double x = a ? l : r; if (GiantAt(x) == null) return x; x = a ? r : l; return GiantAt(x) == null ? x : double.NaN; }
         /// 掉进地形里的人挪到近的那一岸
-        public double Bank(double x) { Giant g = GiantAt(x); return g == null ? x : x - g.X < g.X1 - x ? g.X - 3 : g.X1 + 3; }
+        public double Bank(double x) { Giant g = GiantAt(x); if (g == null) return x; bool left = x - g.X < g.X1 - x; if (left && g.X < VL && g.X1 < VR || !left && g.X1 > VR && g.X > VL) left = !left; /* 近岸在画面外就去另一岸 */ return left ? g.X - 3 : g.X1 + 3; }
         /// 把目标收在大型地形的这一侧
         public double Bound(double x, double target) { Giant g = Barrier(x, target); return g == null ? target : x <= g.X ? g.X - 5 : g.X1 + 5; }
         double Shore(double x) { Giant g = GiantAt(x); return g == null ? x : V.U() < 0.7 || g.X1 > VR - 20 ? g.X - V.Range(4, 40) : g.X1 + V.Range(4, 36); }
 
         void MakeGiant(Chunk ch, int[] hh, bool[] ic, double startX, Rng g, Rng v)
         {
-            int kind = ch.District - Flow.Giant, n = hh.Length, bank = Math.Max(3, Math.Min(5, n / 6)); for (int i = 0; i < n; i++) { bool mid = i >= bank && i < n - bank; ic[i] = mid; hh[i] = kind == 3 ? (mid ? 2 : i == 0 || i == n - 1 ? 9 : 10) : kind == 5 ? 9 : 8; }
-            Giant t = new Giant(kind, startX + bank * B, (n - 2 * bank) * B, ch.Seed2, H, H - hh[bank] * B); t.Launch(this); int want = Math.Max(1, Math.Min(6, t.W / 128)); string key = "job." + ch.District; List<int> got = new List<int>();
+            int kind = ch.District - Flow.Giant, n = hh.Length, bank = Math.Max(3, Math.Min(5, n / 6)), rb = beltCols; for (int i = 0; i < n; i++) { bool mid = i >= bank && i < n - rb; int far = i - (n - rb); ic[i] = mid; hh[i] = mid ? (kind == 3 ? 2 : kind == 5 ? 9 : 8) : kind == 3 ? (i == 0 ? 9 : far < 0 || far < 5 ? 10 : far < 9 ? 9 : 8) : kind == 5 || kind == 4 ? (far < 7 ? 9 : 8) : 8; } // 右岸接着过渡带，地势慢慢降回平地
+            Giant t = new Giant(kind, startX + bank * B, (n - bank - rb) * B, ch.Seed2, H, H - hh[bank] * B); t.Launch(this); int want = Math.Max(1, Math.Min(6, t.W / 128)); string key = "job." + ch.District; List<int> got = new List<int>();
             for (int k = 0; k < 40 && got.Count < want; k++) { int j = D.Pick(key); if (!got.Contains(j)) got.Add(j); }
             for (int i = 0; i < got.Count; i++) { Worker w = new Worker(); w.Job = got[i]; w.Seed = v.Int(9999); w.U = (i + 0.5 + v.Range(-0.18, 0.18)) / got.Count; w.P = new Person(this, 0); w.P.Dress(Giant.Uni(kind, w.Job)); t.Men.Add(w); }
             foreach (Carrier b in t.Boats) { b.Crew = new Person(this, 0); b.Crew.Dress(new char[] { 'p', 'p', 'r', 'm', 'f', 'f', 'r', 'r' }[kind]); } Giants.Add(t);
@@ -227,7 +227,7 @@ namespace PixelXmas
         {
             foreach (Giant g in Giants)
             {
-                if (g.X > VR || g.X1 < VL) continue; int x0 = (int)g.X, f = g.Floor, w = g.W, a = Math.Max(0, c.OX - x0), e = Math.Min(w, c.OX + c.W - x0);
+                if (g.X > VR + 24 || g.X1 < VL - 24) continue; int x0 = (int)g.X, f = g.Floor, w = g.W, a = Math.Max(0, c.OX - x0), e = Math.Min(w, c.OX + c.W - x0); Seam(c, g, x0, f);
                 if (g.Kind == 3)
                 {
                     for (int x = a; x < e; x++) { int t = (int)(Math.Sin(x * 0.2 + T * 3) * 1.2); c.Rect(x0 + x, f + 2 + t, 1, H - f - 2 - t, 0x3D8FA6); c.Set(x0 + x, f + 2 + t, (x + (int)(T * 26)) % 13 < 5 ? 0xF4FCFF : 0x8FD6DE); if (Pix.Hash((x - (int)(T * 30)) / 4, 3, g.Seed) > 0.8) c.Rect(x0 + x, f + 7, 1, 1, 0xBDE8EC); }
@@ -236,12 +236,22 @@ namespace PixelXmas
                 if (g.Kind == 4) { continue; }
                 if (g.Kind == 7) { c.Draw(g.Bed, x0, f - 36); if (Weather == 0 || V.U() < 0.5) for (int i = 0; i < 14; i++) { double q = (T * 0.23 + i * 0.071) % 1; int x = (int)(q * w); c.Blend(x0 + x, f - g.Prof[x] - 1 - i % 3, 0xFBE3B4, (int)(170 * Math.Sin(q * Math.PI))); } continue; }
                 c.Draw(g.Bed, x0, f + (g.Kind == 5 ? 0 : 2)); if (g.Kind == 5) { foreach (int q in g.Gaps) { c.Rect(x0 + q - 18, f - 1, 37, 1, 0xE6EBF4); c.Rect(x0 + q - 18, f + 2, 37, 1, 0x9AA5BD); for (int i = -17; i < 18; i += 4) c.Rect(x0 + q + i, f, 1, 2, 0xC6CEDC); foreach (int s in new int[] { -20, 19 }) { c.Rect(x0 + q + s, f - 11, 1, 12, 0x5E6883); c.Rect(x0 + q + s + 1, f - 11, 4, 3, Pal.Red); } } continue; }
-                DrawLife(c, g, x0, f, a, e); foreach (Worker m in g.Men) if (Giant.Place(g.Kind, m.Job) == 'u') DrawWorker(c, g, m, 'u', f);
+                c.Mask(x0, g.MT, g.MB); DrawLife(c, g, x0, f, a, e); c.NoMask(); foreach (Worker m in g.Men) if (Giant.Place(g.Kind, m.Job) == 'u') DrawWorker(c, g, m, 'u', f);
                 int calm = g.Kind == 1 ? 3 : g.Kind == 0 ? 2 : 1; for (int x = a; x < e; x++) { int t = (int)Math.Round(Math.Sin(x * (g.Kind == 1 ? 0.09 : 0.17) + T * (g.Kind == 0 ? 2.6 : 1.5)) * calm * 0.6); c.RectA(x0 + x, f + t, 1, 5 - t, g.Kind == 6 ? 0x7E9668 : 0x8CD0EA, 170); int run = (int)(T * (g.Kind == 0 ? 15 : 5)); c.Set(x0 + x, f + t, (x - run) % 17 < 5 && (x - run) % 17 >= 0 ? 0xFFFFFF : g.Kind == 6 ? 0xA9BE8E : 0xBFE8F6); }
                 if (g.Kind == 6) for (int i = 0; i < w / 15; i++) { int x = 8 + (int)(Pix.Hash(i, 21, g.Seed) * (w - 16)), h = 7 + (int)(Pix.Hash(i, 22, g.Seed) * 15); if (i % 4 == 0) { c.Rect(x0 + x - 3, f, 8, 2, 0x5FA06C); if (i % 8 == 0) c.Rect(x0 + x, f - 2, 2, 2, Pal.Pink); } else { int s = (int)Math.Round(Math.Sin(T * 1.1 + i) * 0.9); c.Rect(x0 + x, f - h / 2, 1, h / 2 + 2, 0x8A9A5A); c.Rect(x0 + x + s, f - h, 1, h / 2 + 1, 0x9AAA64); c.Rect(x0 + x + s, f - h - 3, 2, 4, 0x7A5238); c.Set(x0 + x + s, f - h - 4, Pal.Snow1); } }
                 else for (int i = 0; i < w / 90; i++) { int x = 20 + (int)((Pix.Hash(i, 23, g.Seed) * w + T * (g.Kind == 0 ? 3 : 1)) % (w - 44)), fw = 9 + i * 5 % 12; c.Rect(x0 + x, f - 1, fw, 3, Pal.Snow1); c.Rect(x0 + x + 1, f + 2, fw - 2, 2, 0xA8DCF2); }
                 foreach (int s in new int[] { 0, 1 }) { int d = s == 0 ? 1 : -1, px = s == 0 ? x0 - 14 : x0 + w + 13; for (int i = 0; i < 26; i++) { c.Rect(px + d * i, f - 2, 1, 3, i % 4 == 0 ? Pal.WoodDD : Pal.Wood); } for (int i = 16; i < 26; i += 7) c.Rect(px + d * i, f - 5, 2, 12, Pal.WoodDD); c.Rect(px + d * 2, f - 20, 1, 18, Pal.WoodDD); c.Rect(px + d * 2 - 2, f - 23, 5, 5, 0xFFE2A0); c.Glow(px + d * 2, f - 21, 14, 0xFFD98C, 0.6); }
             }
+        }
+        /// 岸里的土和水底的沙、沙漠的沙、冰川的冰犬牙交错地咬在一起，不是一刀切
+        void Seam(Pix c, Giant g, int x0, int f)
+        {
+            Pix s = g.Kind == 3 ? g.Behind : g.Bed; if (s == null) return; int oy = g.Kind == 3 ? f - s.H + 1 : g.Kind == 7 ? f - 36 : g.Kind == 5 ? f : f + 2, y0 = g.Kind == 3 ? g.Rim + 5 : g.Kind == 7 || g.Kind == 5 ? f + 5 : f + 9;
+            for (int k = 0; k < 2; k++) for (int y = y0; y < H; y++)
+                {
+                    int reach = (int)(4 + 9 * Pix.Hash(y / 5, k, g.Seed) + 9 * Pix.Hash(y / 13, k + 2, g.Seed)), sy = y - oy; if (sy < 0 || sy >= s.H) continue;
+                    for (int i = 1; i <= reach; i++) { if (i > reach * 2 / 3 && Pix.Hash(i / 2, y / 2, g.Seed) < 0.45) continue; int sx = Math.Min(s.W - 1, i % 12), v = s.P[sy * s.W + (k == 0 ? sx : s.W - 1 - sx)]; if (v != 0) c.Set(k == 0 ? x0 - i : x0 + g.W - 1 + i, y, Pix.Mix(v & 0xFFFFFF, 0x6C738E, 0.35 * i / reach)); }
+                }
         }
         /// 水里的鱼、鲸、水鸟
         void DrawLife(Pix c, Giant g, int x0, int f, int a, int e)

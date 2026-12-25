@@ -301,7 +301,7 @@ namespace PixelXmas
         // ---------- 方块 ----------
         public static void Block(Pix p, int x, int y, int kind, int seed, bool ice)
         {
-            int[] dirt = { 0x8A6250, 0x775244, 0x65443C, 0x9A7059 }, stone = { 0x7E86A0, 0x6C738E, 0x5C627C, 0x8F97AF };
+            int[] dirt = { 0x7F5A4A, 0x775244, 0x6E4C40, 0x86604F }, stone = { 0x727993, 0x6C738E, 0x656C86, 0x79809A }; // 同一材质内明暗差收小，大片地层看起来安静
             int[] ore = { 0, 0, 0x2B2F45, 0xFFCF63, 0xE4566A, 0x74E3E6 }, oreL = { 0, 0, 0x454B66, 0xFFEBA6, 0xFF97A0, 0xD2FCFB };
             for (int j = 0; j < 8; j++) for (int i = 0; i < 8; i++)
                 {
@@ -310,6 +310,15 @@ namespace PixelXmas
                     p.Set(x + i, y + j, c);
                 }
             if (!ice && kind >= 2) { int[] ox = { 1, 5, 3, 6 }, oy = { 1, 2, 5, 6 }; for (int k = 0; k < 4; k++) { p.Rect(x + ox[k], y + oy[k], k == 3 ? 1 : 2, k == 1 ? 1 : 2, ore[kind]); p.Set(x + ox[k], y + oy[k], oreL[kind]); } }
+        }
+        /// 地表那一层：1 石板路，2 沙，3 裸岩
+        public static void Paving(Pix p, int x, int y, int top, int col)
+        {
+            for (int i = 0; i < 8; i++) for (int j = 0; j < 8; j++)
+                {
+                    double n = Pix.Hash(col * 8 + i, j, 77); if (top == 1) { if (j < 5) p.Set(x + i, y + j, j == 4 ? 0x565E7C : i == 0 && col % 2 == 0 ? 0x747D99 : n < 0.3 ? 0x939CB4 : 0x9CA5BB); }
+                    else { int d = 6 + (int)(Pix.Hash(col * 8 / 3 + i / 3, 3, 78) * 3); if (j < d) p.Set(x + i, y + j, top == 2 ? (n < 0.2 ? 0xF3D9A6 : n < 0.55 ? 0xE2BD82 : 0xD6AC70) : n < 0.25 ? 0x8E95AE : n < 0.6 ? 0x7A819C : 0x6C738E); }
+                }
         }
         // ---------- 动物 ----------
         static readonly string[][] Beast = {
