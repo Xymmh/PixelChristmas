@@ -25,7 +25,7 @@ namespace PixelXmas
 
     public partial class Person
     {
-        int role; /* 0 住户 1 员工 2 客人 */ Spot post, last; int act = 7, errands; double wait, fadeV; public double Fade = 1; bool boarding, quick; Bld from, back; Car car; Person lead, mate; int head = 1, plan, seen = -1, then; double gap;
+        int role; /* 0 住户 1 员工 2 客人 */ Spot post, last; int act = 7, errands; double wait, fadeV; public double Fade = 1; bool boarding, quick; Bld from, back; Car car; Person lead, mate; int look, head = 1, plan, seen = -1, then; double gap;
         public int Doing { get { return go || spot == null || In == null ? -1 : act; } }
         public bool Idle { get { return In == null && !run && !quick && goal == null && back == null && Ride == null && WaitAt == null && L.Uni == '-'; } }
         public bool Outside { get { return In == null; } }
@@ -93,16 +93,36 @@ namespace PixelXmas
             bool step = pose == '1' || pose == 'U'; if (Ride != null) { ph += dt * (step ? 6 : 4); return; } if (In == null && S.Giants.Count > 0 && S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); }
             t -= dt; ph += dt * (step ? 8 : 4); if (fadeV != 0) { Fade += fadeV * dt; if (Fade >= 1) { Fade = 1; fadeV = 0; } else if (Fade <= 0 && fadeV < 0) { Gone = true; return; } }
             if (In == null) { StepStreet(dt); return; } if (In.Dead) { Gone = true; return; } X = In.P.X + LX;
+            if (InLift > 0) { Lift(dt); X = In.P.X + LX; return; }
             if (go) { if (wait > 0) { wait -= dt; pose = 'S'; double w = (F != tf ? In.Shaft : tx) - LX; if (Math.Abs(w) > 1) Dir = w > 0 ? 1 : -1; } else Walk(dt); return; }
             pose = boarding || spot == null ? 'S' : spot.Pose; if (boarding) return;
             if (pose != 'L' && In.Party > -3 * Phase && In.Party < 22 - 4 * Phase) { pose = 'C'; t = Math.Max(t, 2); return; } if (t <= 0) Next();
         }
+        // ---- 坐电梯：走到门口排队，等轿厢停在这一层再进去，到了才出来 ----
+        public int InLift; /* 0 不在 1 正走进轿厢 2 在轿厢里 */ bool called; double since;
+        public int Goal { get { return tf; } }
+        public bool Calls { get { return called && go && InLift == 0 && F != tf; } }
+        /// 快走到电梯口了
+        public bool Coming { get { return go && InLift == 0 && F != tf && wait < 0.5 && In.At(F) && Math.Abs(LX - In.Shaft) < 45; } }
+        int Inward { get { return In.Shaft < In.W / 2 ? 1 : -1; } }
+        void Hail(double dt)
+        {
+            int rank = 0; foreach (Person p in In.People) if (p != this && p.F == F && p.Calls && (!called || p.since < since)) rank++;
+            double q = Math.Max(4, Math.Min(In.W - 4, In.Shaft + Inward * (11 + 8 * rank))), d = q - LX; if (Math.Abs(d) > speed * dt) { LX += Math.Sign(d) * speed * dt; Dir = d > 0 ? 1 : -1; pose = '1'; if (!called || rank > 0) return; } else { LX = q; Dir = -Inward; pose = 'S'; if (!called) { called = true; since = S.T; } }
+            if (rank < Bld.Lift - In.Riders.Count && In.Boards(F)) { In.Riders.Add(this); InLift = 1; called = false; }
+        }
+        void Lift(double dt)
+        {
+            int k = In.Riders.IndexOf(this); double q = In.Shaft + (In.Riders.Count < 2 ? 0 : k == 0 ? -Inward * 2.5 : Inward * 2.5), d = q - LX, v = (InLift == 1 ? Math.Max(16, speed) : 9) * dt; LX = Math.Abs(d) <= v ? q : LX + Math.Sign(d) * v;
+            if (InLift == 1) { pose = '1'; Dir = -Inward; if (LX == q) InLift = 2; return; }
+            pose = 'S'; Dir = Inward; Up = In.Car; F = (int)Math.Floor((Up + 0.01) / Bld.FH); if (In.At(tf)) { F = tf; In.Riders.Remove(this); InLift = 0; wait = 0; }
+        }
         void Walk(double dt)
         {
-            pose = '1'; double goalX = F != tf ? In.Shaft : tx;
+            if (F != tf && In.ShaftKind == 1) { Hail(dt); return; } called = false; pose = '1'; double goalX = F != tf ? In.Shaft : tx;
             if (Math.Abs(Up - F * Bld.FH) > 0.01 || (F != tf && Math.Abs(LX - In.Shaft) < 0.6))
             {
-                double sp = In.ShaftKind == 1 ? 40 : In.ShaftKind == 0 ? 20 : 17, want = tf * Bld.FH, d = want - Up; pose = In.ShaftKind == 1 ? 'S' : 'U'; if (Math.Abs(d) <= sp * dt) { Up = want; F = tf; } else { Up += Math.Sign(d) * sp * dt; F = tf > Up / Bld.FH ? (int)Math.Floor(Up / Bld.FH) : (int)Math.Ceiling(Up / Bld.FH); if (F == tf) F = tf + (d > 0 ? -1 : 1); } if (In.ShaftKind == 1) In.Car = Up; return;
+                double sp = In.ShaftKind == 0 ? 20 : 17, want = tf * Bld.FH, d = want - Up; pose = 'U'; if (Math.Abs(d) <= sp * dt) { Up = want; F = tf; } else { Up += Math.Sign(d) * sp * dt; F = tf > Up / Bld.FH ? (int)Math.Floor(Up / Bld.FH) : (int)Math.Ceiling(Up / Bld.FH); if (F == tf) F = tf + (d > 0 ? -1 : 1); } return;
             }
             double dx = goalX - LX; if (Math.Abs(dx) > speed * dt) { LX += Math.Sign(dx) * speed * dt; Dir = dx > 0 ? 1 : -1; return; }
             LX = goalX; if (F != tf) return; go = false; if (boarding) { fadeV = -2.5; pose = 'S'; return; } if (leaving) { Leave(); return; }
@@ -136,25 +156,44 @@ namespace PixelXmas
         void StepStreet(double dt)
         {
             if (run && t < -30) { run = false; speed = 15; } if (X < -30 || X > S.W + 30) { Gone = true; return; }
-            if (lead != null) { if (lead.Gone || lead.Ride != null) lead = null; else if (lead.In != null) { goal = lead.In; lead = null; t = 0; } else if (seen != lead.plan) { seen = lead.plan; goal = lead.goal; head = lead.head; target = lead.target - head * gap; then = 0; t = 0; } }
+            if (lead != null) { if (lead.Gone || lead.Ride != null) lead = null; else if (lead.In != null) { goal = lead.In; lead = null; t = 0; } else if (seen != lead.plan) { seen = lead.plan; over = lead.over; no = lead.no; goal = lead.goal; head = lead.head; target = lead.target - head * gap; then = 0; t = 0; look = 0; } }
             if (goal != null && goal.Dead) { goal = null; target = X; } if (goal != null) target = goal.P.X + goal.Door; if (quick && from != null) { if (car == null || !S.Parked(car)) quick = false; else target = car.X + car.P.W / 2; }
             double d = target - X; Giant g; int side; double e = Edge(target, out g, out side); if (g != null)
             {
+                if (over != g)
+                {
+                    if (run || quick || back != null || L.Uni != '-') over = g; // 有要紧事的人不犹豫
+                    else if (lead != null) { goal = null; target = e; return; }
+                    else { if (no != g) { no = g; int party = 1; foreach (Person p in S.People) if (p.lead == this) party++; if (S.Room(g, side, party) && D.Chance("giant.adult")) { over = g; plan++; return; } } Linger(g, side); return; }
+                }
                 t = 0; double q = e - X; if (Math.Abs(q) > 2.5) { WaitAt = null; pose = '1'; Move(dt, Math.Sign(q) * Math.Max(speed, 12)); return; }
-                Move(dt, 0); Dir = side == 0 ? 1 : -1; pose = 'S'; Queue(g, side); return;
+                Move(dt, 0); Dir = side == 0 ? 1 : -1; pose = 'S'; Queue(g, side); if (lead == null && !run && !quick && back == null && L.Uni == '-' && S.T - Since > 40 + Slot) { over = null; WaitAt = null; Linger(g, side); } return; // 等久了就不等了
             }
             WaitAt = null; if (Math.Abs(d) > 1.5) { if (!run && t < -90) { t = 0; Pass(); } pose = '1'; Move(dt, Math.Sign(d) * speed); return; }
             Move(dt, 0); if (quick && from != null) { pose = 'S'; if (fadeV == 0) fadeV = -3; return; }
             if (goal != null) { if (back == goal) back = null; Go(goal); return; }
-            if (t > 0) { if (mate != null) { if (mate.Gone || mate.In != null) mate = null; else { bool mine = (S.T * 0.22 + (mate.Slot > Slot ? 0 : 0.5)) % 1 < 0.45; Dir = mate.X > X ? 1 : -1; pose = mine ? 'W' : 'S'; return; } } pose = chat == 1 ? 'W' : 'S'; return; }
-            pose = 'S'; if (then == 9) return; chat = 0; mate = null;
+            if (t > 0) { if (mate != null) { if (mate.Gone || mate.In != null) mate = null; else { bool mine = (S.T * 0.22 + (mate.Slot > Slot ? 0 : 0.5)) % 1 < 0.45; Dir = mate.X > X ? 1 : -1; pose = mine ? 'W' : 'S'; return; } } pose = chat == 1 ? 'W' : 'S'; if (look != 0) Dir = look; return; }
+            pose = 'S'; if (then == 9) return; chat = look = 0; mate = null;
             if (back != null) { if (back.Dead) back = null; else if (back.Fire > 0) { double door = back.P.X + back.Door; if (Math.Abs(door - X) < 20) { target = X + head * S.V.Range(24, 70); speed = 20; } else { Dir = door > X ? 1 : -1; t = 1; } return; } else { Visit(back, S.V.Range(13, 18)); return; } }
             if (lead != null) { t = Math.Max(0.4, lead.t); Dir = lead.X > X ? 1 : -1; return; }
             int k = then; then = 0; if (k == 2) { t = S.V.Range(9, 22); return; }
+            if (k == 4 || k == 5) { t = k == 4 ? S.V.Range(10, 26) : S.V.Range(4, 8); chat = k == 5 ? 1 : 0; look = head; return; }
             if (k == 3) { Person o = Near(); if (o != null) { double sec = S.V.Range(10, 24); Talk(o, sec); o.Talk(this, sec); return; } } if (k > 0) { Pass(); return; } Plan();
         }
         void Talk(Person o, double sec) { mate = o; t = sec; target = X; then = 1; goal = null; Dir = o.X > X ? 1 : -1; plan++; }
         Person Near() { foreach (Person o in S.People) if (o != this && o.Idle && o.lead == null && o.mate == null && o.L.Age != 1 && Math.Abs(o.X - X) > 9 && Math.Abs(o.X - X) < 45) return o; return null; }
+        /// 走到大型地形跟前又不打算过去：在这一岸看看风景、聊聊天、走一走，想走了再往回走
+        void Linger(Giant g, int side)
+        {
+            goal = null; chat = look = 0; WaitAt = null; head = side == 0 ? 1 : -1; int k = D.Pick("shore.do"); double e = side == 0 ? g.X : g.X1, room = Math.Max(Slot + 2, Math.Min(k == 3 ? 220 : 110, side == 0 ? e - S.VL - 10 : S.VR - 10 - e));
+            if (k == 4 || k == 5) { head = -head; if (k == 4) Seek(); else Pass(); return; }
+            double far = -1; for (int i = 0; i < 4; i++) { double x = e - head * S.V.Range(5, room), near = 1e9; foreach (Person p in S.People) if (p != this && p.In == null && p.Ride == null) near = Math.Min(near, Math.Min(Math.Abs(p.X - x), Math.Abs(p.target - x))); if (near > far) { far = near; target = x; } } /* 找个不挤的地方 */ then = k == 0 || k == 3 ? 4 : k == 1 ? 5 : 3; plan++;
+        }
+        /// 去前面的楼里；没有合适的就一路走过去
+        void Seek()
+        {
+            Bld best = null; double bd = 1e9; foreach (Prop p in S.Props) if (p.B != null && p.B != from) { double q = (p.X + p.B.Door - X) * head; if (q < 30 || q > 460 || !p.B.Open(S.Hour) || S.Giants.Count > 0 && S.Barrier(X, p.X + p.B.Door) != null) continue; q *= S.V.Range(0.4, 1.6); if (q < bd) { bd = q; best = p.B; } } if (best == null) Pass(); else { goal = best; plan++; }
+        }
         /// 一路走出画面
         void Pass() { target = head > 0 ? S.W + 60 : -60; then = 1; plan++; }
         /// 在街上的打算：始终朝一个方向走，路上最多停一次
@@ -162,7 +201,7 @@ namespace PixelXmas
         {
             goal = null; if (speed > 20) speed = S.V.Range(13, 19); switch (D.Pick("street.plan"))
             {
-                case 0: Bld best = null; double bd = 1e9; foreach (Prop p in S.Props) if (p.B != null && p.B != from) { double q = (p.X + p.B.Door - X) * head; if (q < 30 || q > 460 || !p.B.Open(S.Hour)) continue; q *= S.V.Range(0.4, 1.6); if (q < bd) { bd = q; best = p.B; } } if (best == null) Pass(); else { goal = best; plan++; } break;
+                case 0: Seek(); break;
                 case 1: Pass(); break;
                 case 2: target = X + head * S.V.Range(50, 220); then = 2; plan++; break;
                 default: target = X + head * S.V.Range(40, 160); then = 3; plan++; break;

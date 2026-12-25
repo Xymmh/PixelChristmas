@@ -142,7 +142,9 @@ namespace PixelXmas
         public double Bank(double x) { Giant g = GiantAt(x); if (g == null) return x; bool left = x - g.X < g.X1 - x; if (left && g.X < VL && g.X1 < VR || !left && g.X1 > VR && g.X > VL) left = !left; /* 近岸在画面外就去另一岸 */ return left ? g.X - 3 : g.X1 + 3; }
         /// 把目标收在大型地形的这一侧
         public double Bound(double x, double target) { Giant g = Barrier(x, target); return g == null ? target : x <= g.X ? g.X - 5 : g.X1 + 5; }
-        double Shore(double x) { Giant g = GiantAt(x); return g == null ? x : V.U() < 0.7 || g.X1 > VR - 20 ? g.X - V.Range(4, 40) : g.X1 + V.Range(4, 36); }
+        double Shore(double x) { Giant g = GiantAt(x); return g == null ? x : V.U() < 0.5 && g.X > VL + 30 || g.X1 > VR - 20 ? g.X - V.Range(4, Math.Max(40, Math.Min(200, g.X - VL - 10))) : g.X1 + V.Range(4, Math.Max(20, Math.Min(200, VR - g.X1 - 10))); }
+        /// 这一岸还排得下几个人吗：队伍短才会加入，人多就改天再说
+        public bool Room(Giant g, int side, int party) { foreach (Body k in Waiting(g, side)) party++; return party <= (g.Kind == 3 ? 2 : 3); }
 
         void MakeGiant(Chunk ch, int[] hh, bool[] ic, double startX, Rng g, Rng v)
         {
@@ -154,7 +156,7 @@ namespace PixelXmas
         }
         void ShiftGiants(int d) { foreach (Giant g in Giants) g.X -= d; Giants.RemoveAll(delegate(Giant g) { if (g.X1 > -30) return false; foreach (Carrier b in g.Boats) foreach (Body r in b.Riders) r.Gone = true; return true; }); }
         /// 开场时人已经在半路上，不必都从岸边排起
-        void Embark(Body k, double x) { Giant g = GiantAt(x); if (g == null || V.U() < 0.35) return; foreach (Carrier b in g.Boats) if (!b.Full) { if (!b.Go) { b.Go = true; b.Dir = b.Side == 0 ? 1 : -1; b.U = g.OneWay ? (b.Side == 0 ? 0.3 : 0.7) : Math.Max(0.1, Math.Min(0.9, (x - g.X) / g.W)); } Board(b, k); k.HopT = 1; Seat(b, 0); return; } }
+        void Embark(Body k, double x) { Giant g = GiantAt(x); if (g == null || V.U() < 0.7) return; foreach (Carrier b in g.Boats) if (!b.Full) { if (!b.Go) { b.Go = true; b.Dir = b.Side == 0 ? 1 : -1; b.U = g.OneWay ? (b.Side == 0 ? 0.3 : 0.7) : Math.Max(0.1, Math.Min(0.9, (x - g.X) / g.W)); } Board(b, k); k.HopT = 1; Seat(b, 0); return; } }
         void Board(Carrier b, Body k) { k.Place = 0; while (b.Riders.Exists(delegate(Body o) { return o.Place == k.Place; })) k.Place++; k.Ride = b; k.WaitAt = null; k.Air = false; k.VY = 0; k.Off = false; k.HopT = 0; k.HopX = k.X - b.G.X; k.HopY = k.Y; b.Riders.Add(k); Kid c = k as Kid; if (c != null) c.Aboard(); }
         IEnumerable<Body> Waiting(Giant g, int side) { foreach (Kid k in Kids) if (k.WaitAt == g && k.WaitSide == side && k.Ride == null && !k.Gone) yield return k; foreach (Person k in People) if (k.WaitAt == g && k.WaitSide == side && k.Ride == null && !k.Gone && k.In == null) yield return k; }
         void StepGiants(double dt)

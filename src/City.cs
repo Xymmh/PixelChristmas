@@ -61,6 +61,27 @@ namespace PixelXmas
         static readonly string[] Paint = { "农舍 wood plasty barnr elfw plastw", "独栋小楼 plasty plastb plastg plastp plastw", "联排住宅 brickr plasty plastb plastg plastp", "别墅 plastw plasty plastb brickg plastg", "公寓楼 brickb plasty brickr plastg plastb", "高层住宅 plastw plasty plastb plastp plastg", "学生宿舍 plastb brickr plasty plastg plastw", "酒店 plasty plastw plastp brickr plastb", "写字楼 glass marble plastw brickg glass", "面包店 plasty plastp wood plastw plastg", "咖啡馆 brickr wood plastg plasty plastb", "餐厅 brickb brickr plasty plastw wood", "便利店 plastw plastb plastg plasty plastp", "健身中心 plastb plastw brickg plastg plasty", "停车楼 concr plastw brickg concr plastb", "幼儿园 plasty plastp plastb plastg plastw", "五金店 brickg brickr plastb wood plasty", "书店 brickg wood brickr plastg plasty", "服装店 plastp plastw plastb plasty brickg", "玩具店 plasty plastp plastb plastg brickr" };
         static string Coat(BldDef d, string beside) { int k = D.Pick("bld.paint"); foreach (string l in Paint) { string[] a = l.Split(' '); if (a[0] != d.Name) continue; for (int i = 0; i < 5; i++) { string m = a[1 + (k + i) % 5]; if (m != beside) return m; } } return d.Mat; }
         public const int FH = 29; public BldDef Def; public int W, F, BF, Shaft, ShaftKind, View, Door, RoofH, Seed, Extra; public bool Dead, Inited; public List<Room> Rooms = new List<Room>(); public List<Person> People = new List<Person>(); public Pix Upper, Lower, Over; public Prop P; public double Car, Dark, Party, Fire; public int FireF, FireX; // Car：电梯轿厢高度
+        /// 电梯：只有一个轿厢，最多坐两个人。人在门口按了才来，顺路的一起接，进出时停着等
+        public const int Lift = 2; public readonly List<Person> Riders = new List<Person>(); int to, way = 1; double hold, held;
+        /// 轿厢正停在这一层
+        public bool At(int f) { return to == f && Car == f * FH; }
+        /// 门开着、下来的人已经走开、还有空位
+        public bool Boards(int f) { return At(f) && hold < 0.7 && Riders.Count < Lift; }
+        public void StepLift(double dt)
+        {
+            if (ShaftKind != 1 || F + BF < 2) return; Riders.RemoveAll(delegate(Person p) { return p.Gone || p.In != this || p.InLift == 0; });
+            double want = to * FH; if (Car != want) { Car = Math.Abs(want - Car) <= 40 * dt ? want : Car + Math.Sign(want - Car) * 40 * dt; if (Car == want) { hold = 1.1; held = 0; } return; }
+            hold -= dt; held += dt; if (hold > 0 || People.Count == 0) return; foreach (Person p in Riders) if (p.InLift == 1) return;
+            if (Riders.Count > 0 && Riders.Count < Lift && held < 4) foreach (Person p in People) if (p.Coming) return; // 有人正走过来，等他一下
+            int next; if (Seek(way, out next) || Seek(-way, out next)) { way = next > to ? 1 : -1; to = next; }
+        }
+        /// 朝一个方向找下一站：先停最近的（要下的人、同方向等着的人），没有就去最远那个等着往回走的人那里
+        bool Seek(int dir, out int next)
+        {
+            int near = 999, far = 0; foreach (Person p in Riders) { int d = (p.Goal - to) * dir; if (d > 0) near = Math.Min(near, d); }
+            if (Riders.Count < Lift) foreach (Person p in People) if (p.Calls) { int d = (p.F - to) * dir; if (d <= 0) continue; if ((p.Goal - p.F) * dir > 0) near = Math.Min(near, d); else far = Math.Max(far, d); }
+            int go = near < 999 ? near : far; next = to + go * dir; return go > 0;
+        }
         public static readonly string[] Views = { "剖面", "落地窗", "普通窗" };
 
         public Bld(BldDef d, int maxF, int maxB, Rng g, int room = 999, int same = 0, string beside = null)

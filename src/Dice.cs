@@ -166,7 +166,8 @@ namespace PixelXmas
 
             grp = "大型地形";
             for (int i = 0; i < Giant.N; i++) { double[] w = new double[6]; for (int j = 0; j < 6; j++) w[j] = 6 - j * 0.6; Tab("job." + (Flow.Giant + i), Giant.Names[i] + "的职业", Giant.Jobs[i], w); }
-            Bern("giant.cross", "小孩走到岸边愿意过去", 45);
+            Bern("giant.kid", "小孩想去对岸看看（每片地形只想一次）", 20); Bern("giant.adult", "大人有事要去对岸（每片地形只想一次）", 26); Bern("shore.look", "小孩走到岸边先停下来看看", 45);
+            Tab("shore.do", "大人不过去，在岸边做什么", "看风景 朝对岸挥手 找人聊几句 沿岸走走 去附近的楼里 往回走", 30, 8, 18, 20, 12, 12);
 
             grp = "街区";
             foreach (List<Area> l in Zone.In) { List<string> n = new List<string>(); List<double> w = new List<double>(); foreach (Area a in l) { n.Add(a.Name); w.Add(a.Share); } Tab("area." + l[0].District, CityData.Districts[l[0].District] + "分成哪些地区", string.Join(" ", n.ToArray()), w.ToArray()); }
@@ -338,7 +339,7 @@ namespace PixelXmas
         /// 旧版的默认值。从旧配置升级时，用户没改过的项目跟着换成新默认值，改过的保留
         static readonly Dictionary<string, string> Before = new Dictionary<string, string> { { "kid.do", "4" }, { "block", "81,10,4.5,2.2,1.5,0.8" }, { "block.deep", "22,62,7.5,4,2.5,2" }, { "wild.deep", "46,26,18,10" }, { "wild.under", "34,12,9,11,10,7,2,7,5,1,2,0,0" }, { "bld.base", "30,40,30" }, { "deep", "30,24,13,13,14,6" }, { "under", "28,8,6,7,6,6,4,7,6,4,6,7,5" } };
         /// 返回无法识别的行，供界面提示
-        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|district|go\..*|person\.next|person\.stay|street\.next|struct|deep|air|street\.item|ev\.santa|santa\.drop|(place|bld|big)\.[0-6])$"); // 旧版本的项目，已被新的转移矩阵取代
+        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|giant\.cross|district|go\..*|person\.next|person\.stay|street\.next|struct|deep|air|street\.item|ev\.santa|santa\.drop|(place|bld|big)\.[0-6])$"); // 旧版本的项目，已被新的转移矩阵取代
         /// 去掉已经不用的旧项目和它上面那行说明
         public static string Prune(string t)
         {

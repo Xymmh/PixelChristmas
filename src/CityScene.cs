@@ -26,6 +26,7 @@ namespace PixelXmas
         }
         void StepCity(double dt)
         {
+            foreach (Prop p in Props) if (p.B != null) p.B.StepLift(dt);
             foreach (Prop p in Props) if (p.B != null && !p.B.Inited && p.X < W + 40) { p.B.Inited = true; int n = D.Poisson("bld.people", p.B.Load(Hour)); if (p.B.Def.Uni != '-' && n == 0 && p.B.Open(Hour)) n = 1; for (int i = 0; i < n && People.Count < 170; i++) People.Add(new Person(this, p.B, p.B.Def.Uni != '-' && (i == 0 || V.U() < 0.3))); }
             for (int i = People.Count - 1; i >= 0; i--) { People[i].Step(dt); if (People[i].Gone) { People[i].Remove(); People.RemoveAt(i); } }
             if ((nWalk -= dt) <= 0)
@@ -88,7 +89,7 @@ namespace PixelXmas
         {
             Bld b = p.B; int sy = Base(p.X + 4), top = sy - b.Upper.H; c.Draw(b.Upper, p.X, top); double hour = Hour; bool open = b.Open(hour);
             foreach (Room r in b.Rooms) if (r.F >= 0) foreach (Placed q in r.Items) Gfx.Anim(c, q.P, p.X + q.X, sy - r.F * Bld.FH - 1, T, q.X + r.F * 7 + b.Seed % 50, false);
-            if (b.ShaftKind == 1 && b.F + b.BF > 1 && b.Car > -Bld.FH / 2) DrawLift(c, p.X + b.Shaft, sy - (int)Math.Min(b.Car, (b.F - 1) * Bld.FH), b.Car < (b.F - 1) * Bld.FH - 12);
+            if (b.ShaftKind == 1 && b.F + b.BF > 1 && b.Car > -Bld.FH / 2) DrawLift(c, p.X + b.Shaft, sy - (int)Math.Round(b.RoofTop ? b.Car : Math.Min(b.Car, (b.F - 1) * Bld.FH)), b.Car < (b.F - 1) * Bld.FH - 12);
             if (b.RoofTop) { int hx = p.X + b.Shaft - 7, hy = sy - b.F * Bld.FH - 4; c.Rect(hx, hy - 25, 15, 25, Gfx.Dark(b.Mat)); c.Rect(hx + 1, hy - 24, 13, 24, Gfx.Light(b.Mat)); c.Rect(hx + 3, hy - 20, 9, 20, Gfx.Dark(b.Mat)); c.Rect(hx + 4, hy - 19, 7, 19, b.ShaftKind == 1 && b.Car > (b.F - 0.5) * Bld.FH ? 0xF2DFB0 : 0x565E7C); c.Rect(hx - 1, hy - 27, 17, 2, Pal.Snow1); }
             foreach (Person q in b.People) if (q.Up > -Bld.FH / 2.0) q.Draw(c, sy); Shade(c, p, sy, true, open);
             c.Draw(b.Over, p.X - 3, top); int cx = p.X + b.W / 2;
@@ -176,7 +177,7 @@ namespace PixelXmas
             {
                 if (p.B == null || p.B.BF == 0 || p.X > VR || p.X + p.S.W < VL) continue; Bld b = p.B; int sy = Base(p.X + 4) + 1; for (int y = 0; y < b.Lower.H; y++) for (int x = 0; x < b.W; x++) if (y > 1) { int v = b.Lower.P[y * b.W + x]; if (v != 0) c.Set(p.X + x, sy - 1 + y, v); }
                 if (b.BF == 2 && b.Def.Name == "地铁站") foreach (Chunk k in chunks) if (k.Deep == 1 && p.X >= k.X && p.X < k.X + chunkCols * B) DrawTrain(c, k, p.X, p.X + b.W);
-                foreach (Room r in b.Rooms) if (r.F < 0) foreach (Placed q in r.Items) Gfx.Anim(c, q.P, p.X + q.X, sy - 1 - r.F * Bld.FH - 1, T, q.X + b.Seed % 50, false); if (b.ShaftKind == 1 && b.Car <= -Bld.FH / 2) DrawLift(c, p.X + b.Shaft, sy - 1 - (int)b.Car, true);
+                foreach (Room r in b.Rooms) if (r.F < 0) foreach (Placed q in r.Items) Gfx.Anim(c, q.P, p.X + q.X, sy - 1 - r.F * Bld.FH - 1, T, q.X + b.Seed % 50, false); if (b.ShaftKind == 1 && b.Car <= -Bld.FH / 2) DrawLift(c, p.X + b.Shaft, sy - 1 - (int)Math.Round(b.Car), true);
                 foreach (Person q in b.People) if (q.Up <= -Bld.FH / 2.0) q.Draw(c, sy - 1); Shade(c, p, sy - 1, false, b.Open(Hour));
             }
         }
