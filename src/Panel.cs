@@ -78,7 +78,7 @@ namespace PixelXmas
                 if (y > -row * 2 && y < Height)
                 {
                     using (SolidBrush b = new SolidBrush(Ui.Card)) g.FillRectangle(b, 0, y, W, Ui.P(44)); double p = c.PValue(); int px = Ui.P(10); string par = c.Kind == "指数" ? "指数分布" : c.Kind == "正态" ? "正态分布 μ=" + c.A.ToString("0.##") + " σ=" + c.B.ToString("0.##") : "泊松分布";
-                    if (c.Kind == "指数") par += c.Key == "kid.arrive" && app.Cfg.Kids >= 0.5 ? " 均值=" + (D.GetC("kid.stay").A / app.Cfg.Kids).ToString("0.#") : " 均值=" + c.A.ToString("0.##"); if (c.Key == "kid.count") par += " λ=" + app.Cfg.Kids.ToString("0"); if (c.Key == "animal.count") par += " λ=2";
+                    if (c.Kind == "指数") par += c.Key == "kid.arrive" && app.Cfg.Kids >= 0.5 ? " 均值=" + "随地方变化" : " 均值=" + c.A.ToString("0.##"); if (c.Key == "kid.count") par += " λ 随地方变化"; if (c.Key == "animal.count") par += " λ 随地方变化";
                     Str(g, c.Title, f, Ui.Text, px, y + Ui.P(2), W / 2); Str(g, par, fs, Ui.Dim, px, y + Ui.P(21), W / 2); Str(g, "n=" + c.N + "   " + PText(p), fs, PCol(p), W / 2, y + Ui.P(2), W / 2 - px, true); Str(g, c.N > 1 ? "标准化均值 " + c.Mean.ToString("0.00") + "（应为 " + c.Mu0 + "）  标准差 " + c.Sd.ToString("0.00") + "（应为 1）" : "还没有足够样本", fs, Ui.Dim, W / 2 - Ui.P(40), y + Ui.P(21), W / 2 - px + Ui.P(40), true);
                 }
                 y += Ui.P(48);
@@ -106,7 +106,7 @@ namespace PixelXmas
             Labels(); Info(); tm.Interval = 500; tm.Tick += delegate { Info(); led.Invalidate(); }; tm.Start(); FormClosed += delegate { tm.Stop(); app.SaveSettings(); };
         }
         public static bool Quiet; protected override bool ShowWithoutActivation { get { return Quiet; } }
-        void Labels() { snowL.Text = "雪量  " + (app.Cfg.Snow * 100).ToString("0") + "%"; kidL.Text = "小孩平均人数  " + app.Cfg.Kids.ToString("0"); double sp = app.Cfg.Scroll; rollL.Text = sp < 0.01 ? "移动速度  停住" : "移动速度  " + sp.ToString("0.#") + (app.Views.Count > 0 ? "，约 " + (app.Views[0].Sc.VW / sp / 60).ToString("0.0") + " 分钟换一个种子" : ""); }
+        void Labels() { snowL.Text = "雪量  " + (app.Cfg.Snow * 100).ToString("0") + "%"; kidL.Text = "热闹处的小孩  " + app.Cfg.Kids.ToString("0"); double sp = app.Cfg.Scroll; rollL.Text = sp < 0.01 ? "移动速度  停住" : "移动速度  " + sp.ToString("0.#") + (app.Views.Count > 0 ? "，约 " + (app.Views[0].Sc.VW / sp / 60).ToString("0.0") + " 分钟换一个种子" : ""); }
         void Info()
         {
             if (app.Views.Count == 0) return; Scene s = app.Views[0].Sc; string dir = Math.Abs(s.Wind) < 2 ? "无风" : (s.Wind > 0 ? "西风 " : "东风 ") + Math.Abs(s.Wind).ToString("0"); info.Text = "当前种子  " + s.Seed + "\n世界离散概率  1 / 2^" + s.WorldBits.ToString("0") + "\n天气  " + s.WeatherName + "，" + dir + "\n彩灯  " + D.Get("light.scheme").Opts[s.Scheme] + " · " + D.Get("light.mode").Opts[s.Mode] + "\n最近  " + s.LastEvent; warn.Text = (app.Views[0].Covered ? "桌面正被最大化或全屏窗口挡住，动画暂停中；窗口收起后会看到另一段世界。\n" : "") + (app.Cfg.Layer == 1 && app.Cfg.Paper > 0 ? "“始终在最前面”时不换背景，否则会挡住窗口。\n" : "") + app.Warn;

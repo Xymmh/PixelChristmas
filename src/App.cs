@@ -12,7 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("像素圣诞")]
-[assembly: System.Reflection.AssemblyVersion("2.1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
 
 namespace PixelXmas
 {
@@ -289,7 +289,7 @@ namespace PixelXmas
         string[][] Items()
         {
             Func<bool, string> b = delegate(bool v) { return v ? "1" : "0"; };
-            return new string[][] { new string[] { "snow", "雪量，1 是正常，0 到 2", N(Cfg.Snow) }, new string[] { "kids", "街上小孩的平均人数，0 到 20", N(Cfg.Kids) }, new string[] { "scroll", "画面移动速度，0 是停住，最大 12", N(Cfg.Scroll) }, new string[] { "layer", "显示方式：0 桌面图标后面，1 始终在最前面", N(Cfg.Layer) }, new string[] { "paper", "背景：" + Join(Paper.Names), N(Cfg.Paper) }, new string[] { "scale", "像素大小：0 自动，2 到 8 倍", N(Cfg.Scale) }, new string[] { "lights", "彩灯：1 开，0 关", b(Cfg.Lights) }, new string[] { "aurora", "极光：1 开，0 关", b(Cfg.Aurora) }, new string[] { "sky", "天上飞的东西：1 开，0 关", b(Cfg.Sky) }, new string[] { "clock", "居民作息跟随真实时间：1 是，0 一直是傍晚", b(Cfg.Clock) }, new string[] { "all", "所有显示器都显示：1 是，0 只在主屏", b(Cfg.AllScreens) }, new string[] { "autostart", "开机自动启动：1 是，0 否", b(AutoStart) } };
+            return new string[][] { new string[] { "snow", "雪量，1 是正常，0 到 2", N(Cfg.Snow) }, new string[] { "kids", "最热闹的地方平均有多少小孩，0 到 20，别处按地方减少", N(Cfg.Kids) }, new string[] { "scroll", "画面移动速度，0 是停住，最大 12", N(Cfg.Scroll) }, new string[] { "layer", "显示方式：0 桌面图标后面，1 始终在最前面", N(Cfg.Layer) }, new string[] { "paper", "背景：" + Join(Paper.Names), N(Cfg.Paper) }, new string[] { "scale", "像素大小：0 自动，2 到 8 倍", N(Cfg.Scale) }, new string[] { "lights", "彩灯：1 开，0 关", b(Cfg.Lights) }, new string[] { "aurora", "极光：1 开，0 关", b(Cfg.Aurora) }, new string[] { "sky", "天上飞的东西：1 开，0 关", b(Cfg.Sky) }, new string[] { "clock", "居民作息跟随真实时间：1 是，0 一直是傍晚", b(Cfg.Clock) }, new string[] { "all", "所有显示器都显示：1 是，0 只在主屏", b(Cfg.AllScreens) }, new string[] { "autostart", "开机自动启动：1 是，0 否", b(AutoStart) } };
         }
         static string Join(string[] a) { string s = ""; for (int i = 0; i < a.Length; i++) s += (i > 0 ? "，" : "") + i + " " + a[i]; return s; }
         void WriteNew()
@@ -327,7 +327,7 @@ namespace PixelXmas
         ContextMenuStrip Menu()
         {
             ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add("打开控制台", null, delegate { ShowPanel(); }); m.Items.Add("换一个随机世界", null, delegate { NewWorld(RandomSeed()); });
-            ToolStripMenuItem s = new ToolStripMenuItem("召唤"); s.DropDownItems.Add("圣诞老人", null, delegate { Summon("santa"); }); s.DropDownItems.Add("飞机、热气球等", null, delegate { Summon("plane"); }); s.DropDownItems.Add("流星", null, delegate { Summon("star"); }); s.DropDownItems.Add("极光", null, delegate { Summon("aurora"); }); s.DropDownItems.Add("全员雪仗", null, delegate { Summon("fight"); }); s.DropDownItems.Add("一个小孩", null, delegate { Summon("kid"); }); s.DropDownItems.Add(new ToolStripSeparator()); { string[] ev = D.Get("event").Opts; for (int i = 0; i < ev.Length; i++) { string w = "e" + i; s.DropDownItems.Add("城市事件：" + ev[i], null, delegate { Summon(w); }); } } m.Items.Add(s);
+            ToolStripMenuItem s = new ToolStripMenuItem("召唤"); s.DropDownItems.Add("圣诞老人", null, delegate { Summon("santa"); }); s.DropDownItems.Add("飞机、热气球等", null, delegate { Summon("plane"); }); s.DropDownItems.Add("流星", null, delegate { Summon("star"); }); s.DropDownItems.Add("极光", null, delegate { Summon("aurora"); }); s.DropDownItems.Add("全员雪仗", null, delegate { Summon("fight"); }); s.DropDownItems.Add("一个小孩", null, delegate { Summon("kid"); }); s.DropDownItems.Add(new ToolStripSeparator()); { string[] ev = D.Get("event").Opts; for (int i = 0; i < ev.Length; i++) { string w = "e" + i; s.DropDownItems.Add("城市事件：" + ev[i], null, delegate { Summon(w); }); } } s.DropDownItems.Add(new ToolStripSeparator()); s.DropDownItems.Add("一件难过的事", null, delegate { Summon("woe"); }); m.Items.Add(s);
             ToolStripMenuItem go = new ToolStripMenuItem("去看看"); for (int i = 0; i < Flow.N; i++) { int z = i; if (i == Flow.City || i == Flow.Giant) go.DropDownItems.Add(new ToolStripSeparator()); if (i < Flow.City) { ToolStripMenuItem sub = new ToolStripMenuItem(Flow.Names[i]); foreach (Area a in Zone.In[i]) { Area q = a; sub.DropDownItems.Add(a.Name, null, delegate { Visit(SeedOf(q, RandomSeed()), z, q); }); } go.DropDownItems.Add(sub); } else go.DropDownItems.Add(Flow.Names[i], null, delegate { Visit(SeedOf(z, RandomSeed()), z, null); }); } m.Items.Add(go);
             ToolStripMenuItem ck = new ToolStripMenuItem("居民作息跟随真实时间"); ck.Checked = Cfg.Clock; ck.Click += delegate { Cfg.Clock = !Cfg.Clock; ck.Checked = Cfg.Clock; SaveSettings(); }; m.Items.Add(ck);
             ToolStripMenuItem sk = new ToolStripMenuItem("天上飞的东西"); sk.Checked = Cfg.Sky; sk.Click += delegate { SetSky(!Cfg.Sky); }; SkyChanged += delegate { sk.Checked = Cfg.Sky; }; m.Items.Add(sk); m.Opening += delegate { ck.Checked = Cfg.Clock; sk.Checked = Cfg.Sky; };

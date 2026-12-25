@@ -160,7 +160,6 @@ namespace PixelXmas
             Tab("wild.deep", "野外地下深层", "实土 地下河 矿道 熔岩河", 68, 16, 10, 6);
             Tab("wild.under", "野外地下浅层", "实土 钟乳石洞 水晶洞 兔子窝 冬眠的熊 化石层 宝藏 蘑菇洞 蚁穴 古墓 地热温泉 管线井 陶俑坑", 68, 6, 4, 6, 5, 3, 1, 3, 2, 0.5, 1.5, 0, 0);
             Bern("wild.cable", "雪山上有缆车", 45);
-            Tab("wild.animal", "野外小动物", "狐狸 雪兔 企鹅 绵羊 小白熊 麋鹿", 22, 26, 5, 5, 12, 30);
             Tab("wild.hold", "徒步的人带什么", "空手 背包 登山杖 滑雪板 热咖啡 遛狗", 14, 30, 26, 14, 8, 8);
             Tab("wild.car", "野外路过的车辆", "马拉雪橇 铲雪车 卡车", 62, 24, 14);
 
@@ -194,6 +193,10 @@ namespace PixelXmas
             grp = "突发事件";
             Tab("event", "城里发生的事", "停电 火警 急救 派对 抓小偷 求婚 送快递", 14, 13, 14, 19, 12, 12, 16);
             Con("ev.city", "事件间隔(秒)", "指数", 55, 0); Bern("event.caught", "小偷被抓住", 72);
+
+            grp = "人间的苦";
+            Tab("sorrow", "难过的事", "收工后累得坐在路边 老人一个人看旧照片 坐着轮椅去看病 在雪地里悼念亲人 埋葬陪了很久的小动物 大吵一架背过身去 送亲人出远门 恋人分手 气球飞走了 在橱窗前看了很久没舍得买 丢了工作抱着纸箱出来 一个人坐在雪里哭 寻找走失的小狗", 9, 10, 9, 8, 6, 9, 11, 7, 10, 9, 7, 7, 8);
+            Tab("sorrow.after", "难过之后", "有人过来陪着 自己慢慢缓过来 默默走开", 58, 28, 14); Con("ev.sorrow", "难过的事间隔(秒，另加 120 秒)", "指数", 420, 0);
 
             grp = "居民";
             Tab("walker.group", "结伴出行", "独自 两人 一家三口 老师带孩子", 52, 27, 15, 6); Con("ev.walker", "路人间隔(秒)", "指数", 11, 0);
@@ -236,7 +239,8 @@ namespace PixelXmas
             Con("ev.animal", "小动物到来间隔(秒)", "指数", 35, 0);
             Con("animal.count", "开场小动物数量", "泊松", 2, 0);
             Con("animal.stay", "小动物停留时长(秒)", "指数", 80, 0);
-            Tab("animal.kind", "小动物种类", "狐狸 雪兔 企鹅 绵羊 小白熊", 27, 28, 21, 17, 7);
+            for (int i = 0; i < Density.Share.Length; i++) Tab("fauna." + i, Density.Lands[i] + "的小动物", Density.Beast, Density.Share[i]);
+            Tab("crowd.mood", "这段路今天的人气", "冷清 平常 热闹", 30, 48, 22); Tab("crowd.herd", "这段路上的动物", "少见 平常 成群", 36, 44, 20);
             Tab("santa.deer", "驯鹿数量", "2头 3头 4头 6头", 28, 38, 25, 9);
             Bern("santa.nose", "领头鹿是红鼻子", 40);
             Tab("santa.gifts", "每趟扔下几件礼物", "不扔 1件 2件 3件", 20, 50, 23, 7);
@@ -339,7 +343,7 @@ namespace PixelXmas
         /// 旧版的默认值。从旧配置升级时，用户没改过的项目跟着换成新默认值，改过的保留
         static readonly Dictionary<string, string> Before = new Dictionary<string, string> { { "kid.do", "4" }, { "block", "81,10,4.5,2.2,1.5,0.8" }, { "block.deep", "22,62,7.5,4,2.5,2" }, { "wild.deep", "46,26,18,10" }, { "wild.under", "34,12,9,11,10,7,2,7,5,1,2,0,0" }, { "bld.base", "30,40,30" }, { "deep", "30,24,13,13,14,6" }, { "under", "28,8,6,7,6,6,4,7,6,4,6,7,5" } };
         /// 返回无法识别的行，供界面提示
-        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|giant\.cross|district|go\..*|person\.next|person\.stay|street\.next|struct|deep|air|street\.item|ev\.santa|santa\.drop|(place|bld|big)\.[0-6])$"); // 旧版本的项目，已被新的转移矩阵取代
+        static readonly System.Text.RegularExpressions.Regex Retired = new System.Text.RegularExpressions.Regex(@"^(weather\.[0-4]|giant\.cross|animal\.kind|wild\.animal|district|go\..*|person\.next|person\.stay|street\.next|struct|deep|air|street\.item|ev\.santa|santa\.drop|(place|bld|big)\.[0-6])$"); // 旧版本的项目，已被新的转移矩阵取代
         /// 去掉已经不用的旧项目和它上面那行说明
         public static string Prune(string t)
         {

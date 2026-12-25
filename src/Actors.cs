@@ -128,6 +128,9 @@ namespace PixelXmas
             Set(Act.Leave, 90); home = D.Chance("kid.home") ? S.House() : null; target = home != null ? home.X + home.Door : X < S.W / 2 ? -14 : S.W + 14; if (S.Giants.Count == 0 || S.Barrier(X, target) == null) return;
             home = null; target = X < S.W / 2 ? -14 : S.W + 14; if (S.Barrier(X, target) != null) target = S.W - target; over = S.Barrier(X, target); // 回家不用过河；两头都拦着才过去
         }
+        public bool Going { get { return life <= 0 || State == Act.Leave; } }
+        /// 这里人太多了，玩完手上这件事就回去
+        public void GoHome() { life = 0; }
         public void Awe() { if (Free) { Set(Act.Wave, S.V.Range(2, 4.5)); Emote(3, 1.6); } }
         public void Chase(Present p) { Set(Act.Gift, 40); gift = p; Emote(3, 1.2); }
         public bool JoinFight() { return Free && StartFight(null); }
@@ -258,7 +261,7 @@ namespace PixelXmas
         }
         public void DrawEmote(Pix c)
         {
-            if (emoT <= 0) return; Pix e = Art.Emote(emo); int up = State == Act.Fall || State == Act.Angel ? 24 : 36; c.Draw(e, (int)X - e.W / 2, (int)Y - up - (int)(Math.Sin(emoT * 5) * 1.5), false, false, (int)(255 * Math.Min(1, emoT * 3)));
+            if (emoT <= 0 || Hidden) return; Pix e = Art.Emote(emo); int up = State == Act.Fall || State == Act.Angel ? 24 : 36; c.Draw(e, (int)X - e.W / 2, (int)Y - up - (int)(Math.Sin(emoT * 5) * 1.5), false, false, (int)(255 * Math.Min(1, emoT * 3)));
         }
     }
 
@@ -266,7 +269,7 @@ namespace PixelXmas
     {
         public int Kind; double t, target, life = D.Exp("animal.stay"), ph; bool go; static readonly double[] Sp = { 24, 30, 9, 11, 13, 19 };
         public override void Shift(double d) { X -= d; target -= d; }
-        public Critter(Scene s, double x) : base(s, x) { Kind = D.Pick(s.InWild ? "wild.animal" : "animal.kind"); go = true; target = s.V.Range(s.VL + 20, s.VR - 20); t = 40; if (x > 0 && x < s.W) target = x + s.V.Range(-40, 40); target = s.Bound(x, target); }
+        public Critter(Scene s, double x) : base(s, x) { Kind = s.Species(x); go = true; target = s.V.Range(s.VL + 20, s.VR - 20); t = 40; if (x > 0 && x < s.W) target = x + s.V.Range(-40, 40); target = s.Bound(x, target); }
         public void Step(double dt)
         {
             life -= dt; t -= dt; if (X < -40) { Gone = true; return; } if (S.Giants.Count > 0) { if (S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); } target = S.Bound(X, target); }
@@ -279,6 +282,7 @@ namespace PixelXmas
             }
             else { Move(dt, 0); if (t < 0) { go = true; t = 40; if (life <= 0) target = X < S.W / 2 ? -20 : S.W + 20; else target = Math.Max(S.VL + 12, Math.Min(S.VR - 12, X + S.V.Range(-90, 90) + (S.Moving ? 25 : 0))); } }
         }
+        public bool Going { get { return life <= 0; } } public void GoHome() { life = 0; }
         public void March(double x) { go = true; target = x; t = 1e6; life = 1e6; }
         protected override void Landed() { }
         public void Draw(Pix c) { Pix p = Kind == 5 ? Art.Deer(go ? (int)ph : 0, false) : Art.Animal(Kind, go ? (int)ph : 0); c.Draw(p, (int)Math.Round(X) - p.W / 2, (int)Math.Round(Y) - p.H + 2, Dir < 0); }

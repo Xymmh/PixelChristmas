@@ -31,7 +31,7 @@ namespace PixelXmas
         public const int ML = 96, MR = 64; public readonly int W, H, VW; public readonly Pix Cv, Top; public Settings Cfg;
         public double Cam; int absX; // Cam ∈ [0, B)；absX：累计左移的像素
         public double VL { get { return ML + Cam; } } public double VR { get { return ML + Cam + VW; } } public bool Moving { get { return Cfg.Scroll > 0.01; } }
-        class Chunk { public uint Seed; public double X, Bits; public int Scheme, Mode, District, Dir, Deep, Air, Seed2; public int[] MT, MB; public int L, Span; /* 隧道和高架在这段路里的起点和长度，两头各留一截实土，和隔壁的隧道不会头碰头 */ public Area Area; public Pix Back; public bool Wild { get { return District >= Flow.City; } } public double TrainX, TrainWait = 3, Stopped; } readonly List<Chunk> chunks = new List<Chunk>(); Chunk here; int chunkCols, beltCols; uint nextSeed; public Area HereArea { get { return here.Area; } } public string Place { get { return here.Area == null ? Flow.Names[here.District] : here.Area.Name + "（" + Flow.Names[here.District] + "）"; } }
+        class Chunk { public uint Seed; public double X, Bits; public int Scheme, Mode, District, Dir, Deep, Air, Seed2; public int[] MT, MB; public int L, Span; /* 隧道和高架在这段路里的起点和长度，两头各留一截实土，和隔壁的隧道不会头碰头 */ public Area Area; public Density Crowd; public double Mood = 1, Herd = 1; public Pix Back; public bool Wild { get { return District >= Flow.City; } } public double TrainX, TrainWait = 3, Stopped; } readonly List<Chunk> chunks = new List<Chunk>(); Chunk here; int chunkCols, beltCols; uint nextSeed; public Area HereArea { get { return here.Area; } } public string Place { get { return here.Area == null ? Flow.Names[here.District] : here.Area.Name + "（" + Flow.Names[here.District] + "）"; } }
         class Col { public int H, Top; public bool Ice, Raw; public int[] Kinds; public int Tex; } readonly Queue<Col> ahead = new Queue<Col>();
         public uint Seed { get { return here.Seed; } } public double WorldBits { get { return here.Bits; } } public int Travelled { get { return absX; } }
         readonly Rng rng; public readonly Rng V; // rng：记账的骰子；V：粒子飞溅等纯装饰抖动
@@ -50,9 +50,9 @@ namespace PixelXmas
             VW = w; W = (ML + w + MR + B - 1) / B * B; H = h; Cfg = cfg; Cv = new Pix(w + 1, h); Top = new Pix(w, Math.Min(h, 56)); rng = new Rng(seed); V = new Rng(seed ^ 0xABCDEF1234UL); D.R = rng;
             Build(seed);
             weatherT = D.Exp("weather.stay"); modeT = D.Exp("light.stay");
-            nSanta = 300 + D.Exp("santa.wait"); nStar = Ev("ev.star"); nAurora = Ev("ev.aurora"); nFight = Ev("ev.fight"); nAnimal = Ev("ev.animal"); nKid = NextKid();
-            int n = Math.Min(40, D.Poisson("kid.count", cfg.Kids)); for (int i = 0; i < n; i++) { double x = V.Range(VL + 15, VR - 15); Kid k = new Kid(this, Shore(x)); Embark(k, x); if (k.Ride != null || k.X > -20 && k.X < W + 20) Kids.Add(k); else k.Gone = true; } // 岸在画面外又没赶上船的，就当还没来
-            n = D.Poisson("animal.count", 2); for (int i = 0; i < n; i++) Beasts.Add(new Critter(this, Shore(V.Range(VL + 15, VR - 15))));
+            nSanta = 300 + D.Exp("santa.wait"); nStar = Ev("ev.star"); nAurora = Ev("ev.aurora"); nFight = Ev("ev.fight"); nAnimal = D.Exp("ev.animal"); nKid = D.Exp("kid.arrive"); Weigh();
+            int n = Math.Min(40, D.Poisson("kid.count", WantKids)); for (int i = 0; i < n; i++) { double x = V.Range(VL + 15, VR - 15); Kid k = new Kid(this, Shore(x)); Embark(k, x); if (k.Ride != null || k.X > -20 && k.X < W + 20) Kids.Add(k); else k.Gone = true; } // 岸在画面外又没赶上船的，就当还没来
+            n = D.Poisson("animal.count", WantBeasts); for (int i = 0; i < n; i++) Beasts.Add(new Critter(this, Shore(V.Range(VL + 15, VR - 15))));
             int f = (int)Target(); for (int i = 0; i < f; i++) { AddFlake(); flakes[flakes.Count - 1].Y = V.Range(0, H - 20); }
         }
         // 12 月 24、25 日事件频率翻倍
@@ -61,7 +61,6 @@ namespace PixelXmas
         public uint Ahead { get { int i = chunks.IndexOf(here); return i >= 0 && i + 1 < chunks.Count ? chunks[i + 1].Seed : nextSeed; } }
         /// 接着上一段路往前走：天气和风不突变，圣诞老人接着原来的倒计时。隔得太久就让天气自己变
         public void Inherit(Scene o, double gone) { nSanta = Math.Max(20, o.nSanta - gone); if (gone > 1800) return; Weather = o.Weather; Wind = o.Wind; weatherT = Math.Max(20, o.weatherT - gone); }
-        double NextKid() { return Cfg.Kids < 0.5 ? 5 : D.Exp("kid.arrive", D.GetC("kid.stay").A / Cfg.Kids / D.GetC("kid.arrive").A); }
         double Target() { return Amount[Weather] * Cfg.Snow * W * H / (640.0 * 360); }
         public void Say(string s) { LastEvent = s; LastEventT = T; }
 
@@ -123,7 +122,7 @@ namespace PixelXmas
                 double u = Ease((i * B - from) / (double)(width - from)); if (ic[i]) c.Top = 0; else { double r = Pix.Hash(i, 5, ch.Seed2) * 0.7 + 0.15; bool shore = toBig ? u > r * 0.8 : big && 1 - u > r; c.Top = big && i * B < from ? ga : shore ? (toBig ? gb : ga) : big ? (u > r ? gb : 0) : u > r ? (toBig ? 0 : gb) : ga; } ahead.Enqueue(c); // 路面、沙地一格一格地换过去
             }
             ch.Back = Nature.Back(ch.District, width, Math.Min(200, H - 64 - 70), ch.Seed2);
-            ch.Bits = D.Bits; D.Bits = saveBits; D.R = old; chunks.Add(ch);
+            Moods(ch); ch.Bits = D.Bits; D.Bits = saveBits; D.R = old; chunks.Add(ch);
         }
         /// 自然场景里的一件景物；沿用原有编号的能和小孩互动
         Pix Wild(Prop p, int k, int scene)
@@ -177,7 +176,7 @@ namespace PixelXmas
         // ================= 召唤（托盘菜单，不经过骰子，不计入统计） =================
         public void Summon(string what)
         {
-            D.R = rng; if (what == "plane") StartFly(); else if (what == "santa") StartSanta(); else if (what == "star") StartStar(); else if (what == "aurora") StartAurora(); else if (what == "fight") StartFight(); else if (what.Length == 2 && what[0] == 'e') ForceEvent = what[1] - '0'; else if (what == "kid") { double x = Entry(-8, W + 8); Kids.Add(new Kid(this, double.IsNaN(x) ? Shore(VL + VW / 2) : x)); }
+            D.R = rng; if (what == "plane") StartFly(); else if (what == "santa") StartSanta(); else if (what == "star") StartStar(); else if (what == "aurora") StartAurora(); else if (what == "fight") StartFight(); else if (what.Length == 2 && what[0] == 'e') ForceEvent = what[1] - '0'; else if (what.StartsWith("woe")) { if (Sad == null) ForceSad = what.Length > 3 ? int.Parse(what.Substring(3)) : V.Int(Woe.Bitter.Length); } else if (what == "kid") { double x = Entry(-8, W + 8); Kids.Add(new Kid(this, double.IsNaN(x) ? Shore(VL + VW / 2) : x)); }
         }
         /// 关掉“天上飞的东西”时，把已经在天上的也收走
         public void ClearSky() { flyers.Clear(); meteors.Clear(); Klaus = null; Gifts.RemoveAll(delegate(Present p) { return !p.Landed; }); }
@@ -196,8 +195,9 @@ namespace PixelXmas
             if ((nStar -= dt) <= 0) { nStar = Ev("ev.star"); if (Cfg.Sky) StartStar(); }
             if ((nAurora -= dt) <= 0) { nAurora = Ev("ev.aurora"); StartAurora(); }
             if ((nFight -= dt) <= 0) { nFight = Ev("ev.fight"); StartFight(); }
-            if ((nAnimal -= dt) <= 0) { nAnimal = Ev("ev.animal") * (here.Wild ? 0.5 : 1); double x = Entry(-10, W + 10); if (Beasts.Count < 12 && !double.IsNaN(x)) Beasts.Add(new Critter(this, x)); }
-            if ((nKid -= dt) <= 0) { nKid = NextKid(); if (Cfg.Kids >= 0.5 && Kids.Count < 40) { Prop h = House(); bool fromHome = h != null && V.U() < 0.5; if (fromHome) h.Open(1, -1); double x = fromHome ? h.X + h.Door : Entry(-8, W + 8); if (!double.IsNaN(x)) Kids.Add(new Kid(this, x)); } }
+            Thin(dt);
+            if ((nAnimal -= dt * Haste(WantBeasts, Beasts.Count, D.GetC("animal.stay").A) * D.GetC("ev.animal").A) <= 0) { nAnimal = D.Exp("ev.animal"); double x = Entry(-10, W + 10); if (Beasts.Count < 12 && !double.IsNaN(x)) Beasts.Add(new Critter(this, x)); }
+            if ((nKid -= dt * Haste(WantKids, Kids.Count, D.GetC("kid.stay").A) * D.GetC("kid.arrive").A) <= 0) { nKid = D.Exp("kid.arrive"); if (Cfg.Kids >= 0.5 && Kids.Count < 40) { Prop h = House(); bool fromHome = h != null && V.U() < 0.5; if (fromHome) h.Open(1, -1); double x = fromHome ? h.X + h.Door : Entry(-8, W + 8); if (!double.IsNaN(x)) Kids.Add(new Kid(this, x)); } }
             // 风：Ornstein-Uhlenbeck 过程，均值与强度由天气决定
             Wind += 0.35 * (WindMu[Weather] - Wind) * dt + WindSd[Weather] * Math.Sqrt(2 * 0.35 * dt) * D.Normal("wind.noise");
             StepFlakes(dt); StepSnow(dt);
@@ -329,18 +329,18 @@ namespace PixelXmas
             foreach (Flake f in flakes) if (f.Layer == 0) DrawFlake(c, f);
             foreach (Present p in Gifts) if (!p.Landed) DrawGift(c, p); if (Klaus != null) DrawSanta(c, Klaus); // 圣诞老人和还在空中的礼物同在楼房后面这一层
             DrawAir(c); DrawGiantBehind(c); foreach (Kid k in Kids) if (k.Behind) k.Draw(c);
-            foreach (Prop p in Props) DrawProp(c, p);
+            foreach (Prop p in Props) DrawProp(c, p); DrawReach(c);
             foreach (Spark s in Sparks) if (s.Size == 3) { double k = s.Life / s.Max; int r = k > 0.6 ? 2 : 3; c.RectA((int)s.X - r / 2, (int)s.Y - r / 2, r, r, s.C, (int)(k * 150)); }
             foreach (Snowman m in Men) DrawMan(c, m);
             foreach (Present p in Gifts) if (p.Landed) DrawGift(c, p);
-            foreach (Person p in People) if (p.In == null) p.Draw(c, 0); DrawTraffic(c);
+            DrawRelics(c); foreach (Person p in People) if (p.In == null) p.Draw(c, 0); DrawSad(c); DrawHose(c); DrawTraffic(c);
             foreach (Critter b in Beasts) b.Draw(c);
             foreach (Kid k in Kids) if (!k.Behind) k.Draw(c);
             DrawGiantFront(c);
             foreach (Ball b in Balls) { int x = (int)b.X, y = (int)b.Y; c.RectA(x - 2, y - 2, 5, 5, 0x141B34, 60); c.Rect(x - 1, y - 1, 3, 3, Pal.Snow1); c.Rect(x, y + 1, 2, 1, Pal.Snow3); }
             foreach (Spark s in Sparks) if (s.Size < 3) c.RectA((int)s.X, (int)s.Y, s.Size, s.Size, s.C, (int)(255 * Math.Min(1, s.Life / s.Max * 1.8)));
             DrawTerrain(c); DrawUnder(c); DrawGiantOver(c);
-            foreach (Kid k in Kids) k.DrawEmote(c);
+            foreach (Kid k in Kids) k.DrawEmote(c); DrawFeel(c);
             foreach (Flake f in flakes) if (f.Layer == 1) DrawFlake(c, f);
             Top.Clear(); if (Cfg.Lights) DrawLights(Top);
         }

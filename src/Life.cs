@@ -27,7 +27,11 @@ namespace PixelXmas
     {
         int role; /* 0 住户 1 员工 2 客人 */ Spot post, last; int act = 7, errands; double wait, fadeV; public double Fade = 1; bool boarding, quick; Bld from, back; Car car; Person lead, mate; int look, head = 1, plan, seen = -1, then; double gap;
         public int Doing { get { return go || spot == null || In == null ? -1 : act; } }
-        public bool Idle { get { return In == null && !run && !quick && goal == null && back == null && Ride == null && WaitAt == null && L.Uni == '-'; } }
+        public bool Idle { get { return In == null && !run && !quick && goal == null && back == null && Ride == null && WaitAt == null && L.Uni == '-' && !Cast; } }
+        /// 在街上站着，没有要去的地方
+        public bool Lingers { get { return lead == null && mate == null && (t > 0 || then == 2); } }
+        /// 逗留够了，继续往前走
+        public void MoveOn() { chat = look = 0; if (S.Giants.Count > 0) { t = 0; return; } t = 0; Pass(); }
         public bool Outside { get { return In == null; } }
 
         public Person(Scene s, double x) : base(s, x) { Roll('-', -1); speed = s.V.Range(12, 19); target = x; t = 0.1; head = s.V.U() < 0.5 ? 1 : -1; }
@@ -101,6 +105,8 @@ namespace PixelXmas
         // ---- 坐电梯：走到门口排队，等轿厢停在这一层再进去，到了才出来 ----
         public int InLift; /* 0 不在 1 正走进轿厢 2 在轿厢里 */ bool called; double since;
         public int Goal { get { return tf; } }
+        /// 正在井道里、两层楼之间（或站在轿厢里）
+        public bool Between { get { return In != null && (InLift == 2 || Math.Abs(Up - F * Bld.FH) > 0.01); } }
         public bool Calls { get { return called && go && InLift == 0 && F != tf; } }
         /// 快走到电梯口了
         public bool Coming { get { return go && InLift == 0 && F != tf && wait < 0.5 && In.At(F) && Math.Abs(LX - In.Shaft) < 45; } }
@@ -173,7 +179,7 @@ namespace PixelXmas
             Move(dt, 0); if (quick && from != null) { pose = 'S'; if (fadeV == 0) fadeV = -3; return; }
             if (goal != null) { if (back == goal) back = null; Go(goal); return; }
             if (t > 0) { if (mate != null) { if (mate.Gone || mate.In != null) mate = null; else { bool mine = (S.T * 0.22 + (mate.Slot > Slot ? 0 : 0.5)) % 1 < 0.45; Dir = mate.X > X ? 1 : -1; pose = mine ? 'W' : 'S'; return; } } pose = chat == 1 ? 'W' : 'S'; if (look != 0) Dir = look; return; }
-            pose = 'S'; if (then == 9) return; chat = look = 0; mate = null;
+            pose = 'S'; if (then == 9) { if (Cast && Act != '\0') { pose = Act; Dir = ActDir; } return; } chat = look = 0; mate = null;
             if (back != null) { if (back.Dead) back = null; else if (back.Fire > 0) { double door = back.P.X + back.Door; if (Math.Abs(door - X) < 20) { target = X + head * S.V.Range(24, 70); speed = 20; } else { Dir = door > X ? 1 : -1; t = 1; } return; } else { Visit(back, S.V.Range(13, 18)); return; } }
             if (lead != null) { t = Math.Max(0.4, lead.t); Dir = lead.X > X ? 1 : -1; return; }
             int k = then; then = 0; if (k == 2) { t = S.V.Range(9, 22); return; }

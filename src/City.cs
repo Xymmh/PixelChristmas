@@ -63,6 +63,8 @@ namespace PixelXmas
         public const int FH = 29; public BldDef Def; public int W, F, BF, Shaft, ShaftKind, View, Door, RoofH, Seed, Extra; public bool Dead, Inited; public List<Room> Rooms = new List<Room>(); public List<Person> People = new List<Person>(); public Pix Upper, Lower, Over; public Prop P; public double Car, Dark, Party, Fire; public int FireF, FireX; // Car：电梯轿厢高度
         /// 电梯：只有一个轿厢，最多坐两个人。人在门口按了才来，顺路的一起接，进出时停着等
         public const int Lift = 2; public readonly List<Person> Riders = new List<Person>(); int to, way = 1; double hold, held;
+        /// 屋顶地面比楼板高几格，最后一层慢慢抬上去，不会到了才跳一下
+        public double Raise(double up) { return RoofTop ? (Def.Roof == "battle" ? 5 : 4) * Math.Max(0, Math.Min(1, up / FH - F + 1)) : 0; }
         /// 轿厢正停在这一层
         public bool At(int f) { return to == f && Car == f * FH; }
         /// 门开着、下来的人已经走开、还有空位
@@ -132,7 +134,7 @@ namespace PixelXmas
                             bool edge = !(f == 0 && Math.Abs(x - Door) < 7) && (u % step == 0 || u % step == ww - 1 || h == wt || h == wb + 1); if (edge) Over.Set(x + 3, y, h == wb + 1 ? Pal.Snow2 : Pix.Mix(dk, 0x2A2038, 0.35)); else if (u % step == ww / 2 && View == 2 && f > 0) Over.Set(x + 3, y, Pix.Mix(dk, 0x2A2038, 0.2));
                         }
                 }
-            for (int f = 1; f <= F; f++) for (int x = 0; x < W; x++) if (View == 0 || f == F) Over.Set(x + 3, hh - f * FH, Gfx.Dark(mat)); for (int y = RoofH; y < hh; y++) { Over.Set(3, y, dk); Over.Set(W + 2, y, dk); Over.Set(4, y, Gfx.Light(mat)); Over.Set(W + 1, y, Gfx.Light(mat)); }
+            for (int f = 1; f <= F; f++) for (int x = 0; x < W; x++) if ((View == 0 || f == F) && (f == F || F + BF < 2 || Math.Abs(x - Shaft) > 5)) Over.Set(x + 3, hh - f * FH, Gfx.Dark(mat)); for (int y = RoofH; y < hh; y++) { Over.Set(3, y, dk); Over.Set(W + 2, y, dk); Over.Set(4, y, Gfx.Light(mat)); Over.Set(W + 1, y, Gfx.Light(mat)); }
             int gy = hh; // 门框、雨棚、招牌
             Over.Rect(Door - 4, gy - 21, 14, 1, dk); Over.Rect(Door - 4, gy - 20, 1, 20, dk); Over.Rect(Door + 9, gy - 20, 1, 20, dk);
             if (Def.Roof == "awn") { int[] ac = { Pal.Red, Pal.Green, Pal.Blue, Pal.GoldD, Pal.Purple }; int a = ac[Seed % 5]; for (int x = 0; x < W + 4; x++) for (int y = 0; y < 5; y++) if (y < 4 || x / 4 % 2 == 0) Over.Set(x + 1, gy - FH + 1 + y, x / 4 % 2 == 0 ? a : Pal.Snow1); }
@@ -151,7 +153,7 @@ namespace PixelXmas
             }
             if (F + BF > 1)
             {
-                int s = Shaft - 5; p.Rect(s, top + 2, 11, FH - 2, 0x565E7C);
+                int s = Shaft - 5, open = f == F - 1 ? 2 : 0; p.Rect(s, top + open, 11, FH - open, 0x565E7C); // 井道上下贯通，只有顶层封口
                 if (ShaftKind == 0) for (int i = 0; i < FH; i += 3) { int sx = f % 2 == 0 ? i / 3 : 9 - i / 3; p.Rect(s + sx, fy - i - 2, 3, 2, Pal.Wood); p.Rect(s + sx, fy - i - 2, 3, 1, 0xC99A66); }
                 else if (ShaftKind == 1) { p.Rect(s, top, 1, FH, 0x3C435E); p.Rect(s + 10, top, 1, FH, 0x3C435E); p.Rect(s + 5, top, 1, FH, 0x7A84A4); }
                 else { p.Rect(s + 2, top, 1, FH, Pal.Wood); p.Rect(s + 8, top, 1, FH, Pal.Wood); for (int y = top + 2; y < fy; y += 4) p.Rect(s + 2, y, 7, 1, 0xC99A66); }
@@ -217,11 +219,11 @@ namespace PixelXmas
 
         public void Draw(Pix c, int surfaceY)
         {
-            int x = (int)Math.Round(X), y = In == null ? (int)Math.Round(Y) : surfaceY - (int)Math.Round(Up) - 1; if (In != null && F == In.F) y -= In.Def.Roof == "battle" ? 5 : 4; if (In == null) DrawHold(c, x, y, false); if (In != null && In.Dark > 0) c.Glow(x + Dir * 7, y - 12, 10, 0xFFF4C0, 0.9); if (In != null && spot != null && !go && pose == 'L') { DrawSleep(c, x, y); return; }
-            Pix p = Sprite(); if (In != null && !go && pose == 'T') y -= 0; c.Draw(p, Dir > 0 ? x - 10 : x - 11, y - 28, Dir < 0); if (In == null) DrawHold(c, x, y, true);
+            int x = (int)Math.Round(X), y = In == null ? (int)Math.Round(Y) : surfaceY - (int)Math.Round(Up + In.Raise(Up)) - 1, al = (int)(255 * Math.Max(0, Math.Min(1, Fade))); if (al <= 0) return; if (In == null && al > 127) DrawHold(c, x, y, false); if (In != null && In.Dark > 0) c.Glow(x + Dir * 7, y - 12, 10, 0xFFF4C0, 0.9); if (In != null && spot != null && !go && pose == 'L') { DrawSleep(c, x, y); return; }
+            Pix p = Sprite(); if (In != null && !go && pose == 'T') y -= 0; c.Draw(p, Dir > 0 ? x - 10 : x - 11, y - 28, Dir < 0, false, al); if (In == null && al > 127) DrawHold(c, x, y, true);
         }
         /// 正拿在手里的东西；雨伞只在下得大时才撑，老人空手走路时拄拐杖
-        int Held { get { if (In != null) return 0; if (Ride != null && Ride.G.Kind > 2 && Ride.G.Kind != 6) return Hold == 10 ? 10 : 0; if (Hold == 1 && S.Weather < 2) return L.Age == 2 ? 12 : 0; return Hold == 0 && L.Age == 2 ? 12 : Hold; } }
+        int Held { get { if (In != null || pose == 'B' || pose == 'G' || pose == 'J') return 0; if (Ride != null && Ride.G.Kind > 2 && Ride.G.Kind != 6) return Hold == 10 ? 10 : 0; if (Hold == 1 && S.Weather < 2) return L.Age == 2 ? 12 : 0; return Hold == 0 && L.Age == 2 ? 12 : Hold; } }
         /// 手的位置（精灵坐标，面朝右）。手臂和物品都从这一个点推出来，所以不会脱开
         void Grip(int held, int by, int body, out int hx, out int hy)
         {
@@ -229,7 +231,7 @@ namespace PixelXmas
             {
                 case 1: hx = 15; hy = by + 2; break; case 2: hx = 13; hy = by + body - 2; break; case 3: case 8: hx = 15; hy = by + 2; break; case 4: hx = 15; hy = by + (kid ? 2 : 4); break;
                 case 5: hx = 15; hy = by - 1; break; case 6: hx = 16; hy = by + (kid ? 1 : 5); break; case 7: hx = 5; hy = by + (kid ? 2 : 5); break; case 9: hx = 14; hy = by + 2; break; case 11: hx = 16; hy = by + 2; break;
-                case 12: hx = 15; hy = by + 4; break; case 20: hx = 6; hy = by + 1; break; case 21: hx = 15; hy = by + 4; break; default: hx = 10; hy = by + body - 1; break;
+                case 12: hx = 15; hy = by + 4; break; case 20: hx = 6; hy = by + 1; break; case 21: case 23: hx = 15; hy = by + 4; break; case 22: hx = 15; hy = by + 3; break; case 24: hx = 16; hy = by + 4; break; case 25: case 26: hx = 15; hy = by + 3; break; default: hx = 10; hy = by + body - 1; break;
             }
         }
         /// 街上带的东西。front=false 画在人后面，true 画在人前面
@@ -252,6 +254,11 @@ namespace PixelXmas
                 case 11: R(hx + 1, hy - 3, 1, 31 - hy, 0x8A5A3C); R(hx, 26, 3, 1, 0x5E6883); break;
                 case 12: R(hx, hy - 1, 2, 1, 0x8A5A3C); R(hx + 1, hy - 1, 1, 29 - hy, 0x8A5A3C); break;
                 case 20: R(-1, by, 8, 9, 0xC99A66); R(0, by - 1, 6, 1, 0xC99A66); R(5, by - 1, 3, 2, 0x9A6A45); R(1, by + 4, 3, 3, Pal.Gold); break;
+                case 22: for (int i = 0; i < 3; i++) { R(hx - 1 + i * 2, hy - 4, 1, 4, 0x5E9C6E); R(hx - 2 + i * 2, hy - 6 - i % 2, 2, 2, i == 1 ? 0xF3E3A0 : 0xFFFFFF); } R(hx - 1, hy - 1, 5, 3, 0xC9B8D8); break;
+                case 23: R(16, by + 1, 9, 6, 0xC99A66); R(15, by, 11, 1, 0xDDB27E); R(18, by - 5, 1, 5, 0x5E9C6E); R(16, by - 5, 2, 2, 0x6CB87F); R(19, by - 6, 3, 2, 0x6CB87F); R(22, by - 3, 3, 3, 0xE9E2D8); break;
+                case 24: { int wx = SX(26), wy = y; if (Load != null) Load.Show(c, SX(25), y - 3, d, 'J'); R(20, by + 1, 1, 14, 0x5E6883); R(hx + 1, by + 3, 4, 1, 0x5E6883); R(21, 24, 9, 1, 0x3A4060); R(32, 27, 3, 1, 0x5E6883); for (int i = 0; i < 24; i++) { double q = i * Math.PI / 12; c.Set(wx + (int)Math.Round(Math.Cos(q) * 4), wy - 3 + (int)Math.Round(Math.Sin(q) * 4), 0x3A4060); } c.Set(wx, wy - 3, 0xC6CEDC); R(32, 28, 2, 2, 0x3A4060); break; }
+                case 25: R(hx, hy - 4, 5, 6, 0x8A5A3C); R(hx + 1, hy - 3, 3, 4, 0xE9DCC0); R(hx + 2, hy - 2, 1, 2, 0x8A7460); break;
+                case 26: R(hx, hy - 6, 7, 9, 0xFFF8EC); R(hx + 1, hy - 5, 5, 1, Pal.Red); R(hx + 2, hy - 3, 3, 3, 0x9A6A45); R(hx + 1, hy + 1, 5, 1, 0x9AA5BD); break;
                 case 21: R(16, by, 8, 7, 0xC99A66); R(16, by, 8, 1, 0xDDB27E); R(19, by, 2, 7, Pal.Red); break;
             }
         }
@@ -262,18 +269,19 @@ namespace PixelXmas
         {
             Pix p = new Pix(22, 31); int skin = Art.Skins[L.Skin], hair = Art.Hairs[L.Hair], coat = Pal.Coat[L.Coat], coatD = Pal.CoatD[L.Coat], pants = new int[] { 0x46618F, 0x6E4A3B, 0x474D66, 0x32594C }[L.Pants], hat = -1;
             switch (L.Uni) { case 'c': coat = 0xF4F7FC; coatD = 0xC6D0E0; hat = 0xFFFFFF; break; case 'd': case 'l': coat = 0xF4F7FC; coatD = 0xBFD6DE; pants = 0x5C8F9C; break; case 'p': coat = 0x34508A; coatD = 0x263A68; pants = 0x2C3454; hat = 0x263A68; break; case 'f': coat = 0xC9923A; coatD = 0x9A6B2C; pants = 0x5A4A46; hat = Pal.Red; break; case 'm': coat = 0xE58A48; coatD = 0xB5662F; hat = Pal.Gold; break; case 's': coat = 0x3E4666; coatD = 0x2C3350; pants = 0x343B58; break; case 'n': coat = 0x8E5A3C; coatD = 0x6B4230; pants = 0x6B4230; break; case 'k': coat = Pal.Green; coatD = Pal.GreenD; pants = Pal.RedD; hat = Pal.Red; break; case 'z': coat = 0x3A3A48; coatD = 0x26262F; pants = 0x26262F; hat = 0x26262F; break; case 'r': coat = 0x4A78A8; coatD = 0x365A80; hat = 0xD9B36A; break; case 'g': coat = 0x4A4F6E; coatD = 0x363A54; hat = 0x363A54; break; case 't': coat = Pal.Teal; coatD = Pal.TealD; pants = 0x3A4060; break; }
-            int leg = L.Age == 1 ? 5 : L.Age == 2 ? 7 : 8, body = L.Age == 1 ? 5 : 8, hd = L.Age == 1 ? 6 : 7, fy = 29; double sw = Math.Sin(ph); bool sit = pose == 'T' && !go; if (sit) leg = 5; int by = fy - leg - body, hy = by - hd;
+            int leg = L.Age == 1 ? 5 : L.Age == 2 ? 7 : 8, body = L.Age == 1 ? 5 : 8, hd = L.Age == 1 ? 6 : 7, fy = 29; double sw = Math.Sin(ph); bool sit = (pose == 'T' || pose == 'J') && !go, low = pose == 'G', bow = low || pose == 'D' || pose == 'B' || pose == 'J'; if (sit) leg = 5; if (low) leg = 2; int by = fy - leg - body, hy = by - hd;
             if (pose == 'R' || pose == '1' || pose == 'U') { int s = (int)Math.Round(sw * 2.2); p.Rect(9 - s, by + body, 2, leg - (s > 0 ? 1 : 0), Pix.Mix(pants, 0x1A1830, 0.3)); p.Rect(11 + s, by + body, 2, leg - (s < 0 ? 1 : 0), pants); p.Rect(9 - s, fy - 1 - (s > 0 ? 1 : 0), 3, 1, 0x3A2A34); p.Rect(11 + s, fy - 1 - (s < 0 ? 1 : 0), 3, 1, 0x3A2A34); }
+            else if (low) { p.Rect(8, by + body, 7, 2, Pix.Mix(pants, 0x1A1830, 0.25)); p.Line(12, by + body, 15, by + body - 4, pants); p.Line(12, by + body + 1, 15, by + body - 3, pants); p.Rect(15, by + body - 4, 2, 5, pants); p.Rect(15, fy - 1, 3, 1, 0x3A2A34); }
             else if (sit) { p.Rect(9, by + body, 7, 2, pants); p.Rect(14, by + body, 2, leg, pants); p.Rect(14, fy - 1, 3, 1, 0x3A2A34); }
             else { p.Rect(8, by + body, 2, leg, Pix.Mix(pants, 0x1A1830, 0.25)); p.Rect(11, by + body, 2, leg, pants); p.Rect(8, fy - 1, 3, 1, 0x3A2A34); p.Rect(11, fy - 1, 3, 1, 0x3A2A34); }
             p.Rect(8, by, 6, body, coat); p.Rect(8, by, 1, body, coatD); p.Rect(8, by + body - 1, 6, 1, coatD); if (L.Uni == 's') { p.Rect(11, by, 2, 4, 0xF4F7FC); p.Rect(12, by + 1, 1, 3, Pal.Red); } if (L.Uni == 'a') p.Rect(10, by + 2, 4, body - 2, Pal.GreenD); if (L.Uni == 'n' || L.Cut == 3 && L.Age != 1 && L.Uni == '-') p.Rect(8, by + body, 6, Math.Max(1, leg - 4), coat);
-            p.Rect(8, hy, 7, hd, skin); p.Rect(8, hy, 7, 2, hair); p.Rect(8, hy, 2, L.Cut == 0 ? 3 : 5, hair); if (L.Cut == 1) p.Rect(7, hy + 1, 2, hd + 2, hair); if (L.Cut == 2) p.Rect(9, hy - 2, 3, 2, hair); if (L.Uni == 'n') p.Rect(8, hy, 7, 2, skin); if (L.Uni == 'z') p.Rect(10, hy + 2, 5, 2, 0x15182B); p.Set(11, hy + 3, L.Uni == 'z' ? 0xFFFFFF : Pal.Ink); p.Set(13, hy + 3, Pal.Ink); p.Set(12, hy + 5, Pix.Mix(skin, 0xA04040, 0.5)); if (L.Age == 2 && L.Cut > 1) p.Rect(10, hy + 5, 5, 3, 0xE8ECF6);
-            if (hat >= 0) { if (L.Uni == 'c') p.Rect(8, hy - 3, 7, 4, hat); else if (L.Uni == 'k') { p.Rect(8, hy - 1, 7, 2, hat); p.Rect(7, hy - 3, 5, 2, hat); p.Rect(5, hy - 2, 2, 2, Pal.Snow1); } else { p.Rect(8, hy - 1, 7, 2, hat); p.Rect(L.Uni == 'r' ? 6 : 12, hy + 1, L.Uni == 'r' ? 11 : 5, 1, hat); } } else if (In == null && L.Age != 1) p.Rect(8, by, 6, 1, Pal.Coat[(L.Coat + 3) % 7]);
+            Pix h = bow ? new Pix(22, 31) : p; h.Rect(8, hy, 7, hd, skin); h.Rect(8, hy, 7, 2, hair); h.Rect(8, hy, 2, L.Cut == 0 ? 3 : 5, hair); if (L.Cut == 1) h.Rect(7, hy + 1, 2, hd + 2, hair); if (L.Cut == 2) h.Rect(9, hy - 2, 3, 2, hair); if (L.Uni == 'n') h.Rect(8, hy, 7, 2, skin); if (L.Uni == 'z') h.Rect(10, hy + 2, 5, 2, 0x15182B); int eye = bow && L.Uni != 'z' ? Pix.Mix(skin, Pal.Ink, 0.45) : Pal.Ink; h.Set(11, hy + 3, L.Uni == 'z' ? 0xFFFFFF : eye); h.Set(13, hy + 3, eye); h.Set(12, hy + 5, Pix.Mix(skin, 0xA04040, 0.5)); if (L.Age == 2 && L.Cut > 1) h.Rect(10, hy + 5, 5, 3, 0xE8ECF6);
+            if (hat >= 0) { if (L.Uni == 'c') h.Rect(8, hy - 3, 7, 4, hat); else if (L.Uni == 'k') { h.Rect(8, hy - 1, 7, 2, hat); h.Rect(7, hy - 3, 5, 2, hat); h.Rect(5, hy - 2, 2, 2, Pal.Snow1); } else { h.Rect(8, hy - 1, 7, 2, hat); h.Rect(L.Uni == 'r' ? 6 : 12, hy + 1, L.Uni == 'r' ? 11 : 5, 1, hat); } } else if (In == null && L.Age != 1) p.Rect(8, by, 6, 1, Pal.Coat[(L.Coat + 3) % 7]); if (bow) p.Draw(h, 1, pose == 'B' && sw > 0.6 ? 2 : 1);
             int ay = by + 1, held = Held; if (held > 0 && held != 10)
             {
                 int gx, gy; Grip(held, by, body, out gx, out gy); int sx0 = gx < 9 ? 9 : 11; p.Line(sx0, by + 1, gx, gy, coatD); p.Line(sx0, by + 2, gx, gy + 1, coatD); if (held == 21 || held == 6) p.Line(9, by + 3, gx, gy + 1, coatD); p.Rect(gx, gy, 2, 2, skin); if (pose == 'W' && gx < 9) { int m = Beat ? 1 : 0; p.Rect(12, ay + 2, 5, 2, coatD); p.Rect(16, ay + 1 + m, 2, 2, skin); }
             }
-            else switch (pose) { case 'W': int m = Beat ? 1 : 0; p.Rect(12, ay + 2, 5, 2, coatD); p.Rect(16, ay + 1 + m, 2, 2, skin); break; case 'C': int u = Beat ? 2 : 0; p.Rect(6, by - 3 - u, 2, 6 + u, coatD); p.Rect(14, by - 3 - (2 - u), 2, 6 + 2 - u, coatD); p.Rect(6, by - 5 - u, 2, 2, skin); p.Rect(14, by - 7 + u, 2, 2, skin); break; case 'T': case 'H': p.Rect(12, ay + 3, 5, 2, coatD); p.Rect(16, ay + 3, 2, 2, skin); break; case 'U': p.Rect(12, by - 2 + (sw > 0 ? 2 : 0), 2, 5, coatD); break; case '1': case 'R': int a = (int)Math.Round(sw * 2); p.Rect(10 + a, ay + 1, 2, body - 3, coatD); p.Rect(10 + a, ay + body - 2, 2, 1, skin); break; default: p.Rect(10, ay + 1, 2, body - 3, coatD); p.Rect(10, ay + body - 2, 2, 1, skin); break; }
+            else switch (pose) { case 'B': p.Line(11, by + 2, 14, hy + 7, coatD); p.Line(11, by + 3, 15, hy + 7, coatD); p.Rect(13, hy + 4 + (sw > 0.6 ? 1 : 0), 3, 3, skin); break; case 'G': p.Rect(11, by + 3, 4, 2, coatD); p.Rect(15, by + 3, 2, 2, skin); break; case 'W': int m = Beat ? 1 : 0; p.Rect(12, ay + 2, 5, 2, coatD); p.Rect(16, ay + 1 + m, 2, 2, skin); break; case 'C': int u = Beat ? 2 : 0; p.Rect(6, by - 3 - u, 2, 6 + u, coatD); p.Rect(14, by - 3 - (2 - u), 2, 6 + 2 - u, coatD); p.Rect(6, by - 5 - u, 2, 2, skin); p.Rect(14, by - 7 + u, 2, 2, skin); break; case 'T': case 'H': p.Rect(12, ay + 3, 5, 2, coatD); p.Rect(16, ay + 3, 2, 2, skin); break; case 'U': p.Rect(12, by - 2 + (sw > 0 ? 2 : 0), 2, 5, coatD); break; case '1': case 'R': int a = (int)Math.Round(sw * 2); p.Rect(10 + a, ay + 1, 2, body - 3, coatD); p.Rect(10 + a, ay + body - 2, 2, 1, skin); break; default: p.Rect(10, ay + 1, 2, body - 3, coatD); p.Rect(10, ay + body - 2, 2, 1, skin); break; }
             return p.Outline(120);
         }
     }
