@@ -12,7 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("像素圣诞")]
-[assembly: System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.1.0")]
 
 namespace PixelXmas
 {
@@ -289,7 +289,7 @@ namespace PixelXmas
         string[][] Items()
         {
             Func<bool, string> b = delegate(bool v) { return v ? "1" : "0"; };
-            return new string[][] { new string[] { "snow", "雪量，1 是正常，0 到 2", N(Cfg.Snow) }, new string[] { "kids", "最热闹的地方平均有多少小孩，0 到 20，别处按地方减少", N(Cfg.Kids) }, new string[] { "scroll", "画面移动速度，0 是停住，最大 12", N(Cfg.Scroll) }, new string[] { "layer", "显示方式：0 桌面图标后面，1 始终在最前面", N(Cfg.Layer) }, new string[] { "paper", "背景：" + Join(Paper.Names), N(Cfg.Paper) }, new string[] { "scale", "像素大小：0 自动，2 到 8 倍", N(Cfg.Scale) }, new string[] { "lights", "彩灯：1 开，0 关", b(Cfg.Lights) }, new string[] { "aurora", "极光：1 开，0 关", b(Cfg.Aurora) }, new string[] { "sky", "天上飞的东西：1 开，0 关", b(Cfg.Sky) }, new string[] { "clock", "居民作息跟随真实时间：1 是，0 一直是傍晚", b(Cfg.Clock) }, new string[] { "all", "所有显示器都显示：1 是，0 只在主屏", b(Cfg.AllScreens) }, new string[] { "autostart", "开机自动启动：1 是，0 否", b(AutoStart) } };
+            return new string[][] { new string[] { "snow", "雪量，1 是正常，0 到 2", N(Cfg.Snow) }, new string[] { "kids", "小孩密度：最热闹的地方，画面里平均有几个小孩，0 到 20；其他地方再乘以各自的系数", N(Cfg.Kids) }, new string[] { "scroll", "画面移动速度，0 是停住，最大 12", N(Cfg.Scroll) }, new string[] { "layer", "显示方式：0 桌面图标后面，1 始终在最前面", N(Cfg.Layer) }, new string[] { "paper", "背景：" + Join(Paper.Names), N(Cfg.Paper) }, new string[] { "scale", "像素大小：0 自动，2 到 8 倍", N(Cfg.Scale) }, new string[] { "lights", "彩灯：1 开，0 关", b(Cfg.Lights) }, new string[] { "aurora", "极光：1 开，0 关", b(Cfg.Aurora) }, new string[] { "sky", "天上飞的东西：1 开，0 关", b(Cfg.Sky) }, new string[] { "clock", "居民作息跟随真实时间：1 是，0 一直是傍晚", b(Cfg.Clock) }, new string[] { "all", "所有显示器都显示：1 是，0 只在主屏", b(Cfg.AllScreens) }, new string[] { "autostart", "开机自动启动：1 是，0 否", b(AutoStart) } };
         }
         static string Join(string[] a) { string s = ""; for (int i = 0; i < a.Length; i++) s += (i > 0 ? "，" : "") + i + " " + a[i]; return s; }
         void WriteNew()
@@ -429,7 +429,7 @@ namespace PixelXmas
         {
             Stopwatch sw = Stopwatch.StartNew(); D.ResetStats(); long kids = 0, samples = 0; int worlds = Math.Max(1, (int)(hours * 6)); int maxS = 0, maxB = 0;
             for (int w = 0; w < worlds; w++) { Scene s = new Scene(640, 345, unchecked(seed + (uint)w), new Settings()); for (int i = 0; i < 600 * 30; i++) { s.Step(1 / 30.0); if (i % 30 == 0) { kids += s.Kids.Count; samples++; maxS = Math.Max(maxS, s.Sparks.Count); maxB = Math.Max(maxB, s.Gifts.Count); } if (i % 900 == 0) s.Render(); } }
-            StringBuilder b = new StringBuilder(D.Report()); b.AppendFormat("模拟 {0} 个世界 × 10 分钟，用时 {1:0.0} 秒。\r\n在场小孩平均 {2:0.00} 人（到达率 × 停留时长 = 7，另加走回家路上的时间，所以略高）。粒子峰值 {3}，礼物峰值 {4}。\r\n", worlds, sw.Elapsed.TotalSeconds, kids / (double)samples, maxS, maxB);
+            StringBuilder b = new StringBuilder(D.Report()); b.AppendFormat("模拟 {0} 个世界 × 10 分钟，用时 {1:0.0} 秒。\r\n整个世界（画面加上两侧看不见的路段）里小孩平均 {2:0.00} 人。粒子峰值 {3}，礼物峰值 {4}。\r\n", worlds, sw.Elapsed.TotalSeconds, kids / (double)samples, maxS, maxB);
             b.Append(Flow.Report(200000, seed)); b.AppendFormat("同种子复现：{0}\r\n", Fingerprint(12345, 900) == Fingerprint(12345, 900) && Fingerprint(12345, 900) != Fingerprint(12346, 900) ? "通过" : "失败"); File.WriteAllText(file, b.ToString(), new UTF8Encoding(true));
         }
         [STAThread]

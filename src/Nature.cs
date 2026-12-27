@@ -32,7 +32,7 @@ namespace PixelXmas
                 case 404: p = new Pix(16, 12); p.Rect(3, 4, 10, 7, Pal.WoodD); p.Rect(3, 4, 3, 7, Pal.Wood); p.Rect(1, 9, 14, 2, Pal.WoodDD); p.Rect(3, 3, 10, 2, 0xC99A66); p.Rect(6, 3, 4, 1, 0x9A6A45); if (seed % 2 == 0) { p.Rect(7, 0, 1, 6, Pal.Wood); p.Rect(8, 0, 4, 3, 0xB8C2D8); } else p.SnowCap(seed, 1); return p.Outline(90); // 一半的树桩上插着斧头
                 case 405: return Tent(seed);
                 case 406: p = new Pix(38, 92); for (int y = 34; y < 91; y++) { int d = (y - 34) / 11; p.Rect(8 - d, y, 3, 1, Pal.Wood); p.Rect(27 + d, y, 3, 1, Pal.WoodD); int u = (y - 34) % 19; p.Set(9 - d + (int)(u * (20 + 2 * d) / 19.0), y, Pal.WoodDD); p.Set(9 - d + (int)(u * (20 + 2 * d) / 19.0) + 1, y, Pal.WoodDD); }
-                    p.Rect(3, 32, 32, 3, Pal.WoodD); p.Rect(6, 12, 26, 20, Pal.Wood); for (int y = 15; y < 32; y += 4) p.Rect(6, y, 26, 1, Pal.WoodD); p.Rect(10, 17, 18, 9, 0xFFE2A0); p.Rect(18, 17, 1, 9, Pal.WoodDD); p.Rect(13, 20, 4, 6, 0x5A4256); p.Rect(13, 18, 4, 3, 0xF3CBA9); p.Rect(2, 24, 1, 8, Pal.WoodD); p.Rect(35, 24, 1, 8, Pal.WoodD); p.Rect(2, 24, 4, 1, Pal.WoodD); p.Rect(32, 24, 4, 1, Pal.WoodD);
+                    p.Rect(3, 32, 32, 3, Pal.WoodD); p.Rect(6, 12, 26, 20, Pal.Wood); for (int y = 15; y < 32; y += 4) p.Rect(6, y, 26, 1, Pal.WoodD); p.Rect(10, 17, 18, 9, 0xFFE2A0); p.Rect(18, 17, 1, 9, Pal.WoodDD); p.Rect(2, 24, 1, 8, Pal.WoodD); p.Rect(35, 24, 1, 8, Pal.WoodD); p.Rect(2, 24, 4, 1, Pal.WoodD); p.Rect(32, 24, 4, 1, Pal.WoodD);
                     for (int y = 0; y < 8; y++) p.Rect(19 - 3 - y * 2, 4 + y, 6 + y * 4, 1, Pal.RedD); p.SnowCap(seed, 2); return p.Outline(90);
                 case 407: return new Pix(64, 30);
                 case 408: p = new Pix(30, 26); for (int i = 0; i < 11; i++) { int x = 2 + R(seed, i, 25), h = 11 + R(seed, i + 20, 12); for (int k = 0; k < h; k++) p.Set(x + (k > h * 2 / 3 ? 1 : 0), 25 - k, 0xB99A62); p.Rect(x + 1, 25 - h - 1, 2, 4, 0x6B4532); p.Set(x + 1, 25 - h - 2, Pal.Snow1); } return p.Outline(70);
@@ -158,12 +158,12 @@ namespace PixelXmas
             switch (p.Kind)
             {
                 case 405: c.Glow(x + 16, g - 6, 18, 0xFFD58A, 0.55 + 0.06 * Math.Sin(t * 3 + s)); break;
-                case 406: c.Glow(x + 19, y + 22, 16, 0xFFE0A0, 0.6); break;
+                case 406: { Person v = Person.Extra(s % 9973, 'r'); Person.Part(c, v.Still, 7, v.HeadY - 1, 8, 9, x + 10 + (int)((Math.Sin(t * 0.15 + s) * 0.5 + 0.5) * 10), y + 17); } c.Glow(x + 19, y + 22, 16, 0xFFE0A0, 0.6); break;
                 case 407: // 冰钓：人坐在箱子上，手握鱼竿，线垂进冰洞
                     {
-                        c.Rect(x + 40, g - 1, 12, 3, 0x2C5F8C); c.Rect(x + 41, g, 10, 1, 0x4C93C4); c.Rect(x + 39, g - 2, 14, 1, Pal.Snow1); c.Rect(x + 12, g - 8, 11, 7, Pal.Wood); c.Rect(x + 12, g - 8, 11, 1, 0xC99A66);
-                        int coat = Pal.Coat[s % 7], cd = Pal.CoatD[s % 7], sk = Art.Skins[s / 7 % 5]; c.Rect(x + 14, g - 17, 7, 9, coat); c.Rect(x + 14, g - 17, 1, 9, cd); c.Rect(x + 14, g - 24, 7, 7, sk); c.Rect(x + 13, g - 25, 9, 3, cd); c.Rect(x + 12, g - 23, 2, 5, cd); c.Set(x + 18, g - 21, Pal.Ink); c.Set(x + 20, g - 21, Pal.Ink); c.Rect(x + 15, g - 9, 10, 3, 0x474D66); c.Rect(x + 23, g - 6, 3, 5, 0x474D66); c.Rect(x + 23, g - 2, 5, 2, 0x3A2A34);
-                        double bite = (t * 0.13 + s * 0.017) % 1; int lift = bite > 0.86 ? (int)(Math.Sin((bite - 0.86) / 0.14 * Math.PI) * 7) : 0; int tx = x + 46, ty = g - 19 - lift; c.Line(x + 24, g - 12, tx, ty, Pal.WoodD, 255); c.Line(tx, ty, tx, g - 1, 0xE8ECF6, 170); c.Line(x + 18, g - 15, x + 24, g - 13, cd, 255); c.Line(x + 18, g - 14, x + 24, g - 12, cd, 255); c.Rect(x + 24, g - 13, 2, 2, sk);
+                        c.Rect(x + 40, g - 1, 12, 3, 0x2C5F8C); c.Rect(x + 41, g, 10, 1, 0x4C93C4); c.Rect(x + 39, g - 2, 14, 1, Pal.Snow1); c.Rect(x + 11, g - 5, 11, 4, Pal.Wood); c.Rect(x + 11, g - 5, 11, 1, 0xC99A66); Person.Put(c, Person.Extra(s % 9973).Figure('T'), x + 16, g - 1, 1);
+                        
+                        double bite = (t * 0.13 + s * 0.017) % 1; int lift = bite > 0.86 ? (int)(Math.Sin((bite - 0.86) / 0.14 * Math.PI) * 7) : 0; int tx = x + 46, ty = g - 19 - lift; c.Line(x + 23, g - 9, tx, ty, Pal.WoodD, 255); c.Line(tx, ty, tx, g - 1, 0xE8ECF6, 170);
                         if (lift > 3) { c.Rect(tx - 2, g - 3 - lift, 5, 3, 0x8FC3E6); c.Rect(tx - 4, g - 4 - lift, 2, 4, 0x6FA5CF); } c.Rect(x + 3, g - 7, 6, 6, 0x6C7896); c.Rect(x + 3, g - 7, 6, 1, 0xA8B4CE); c.Rect(x + 5, g - 9, 2, 3, 0x8FC3E6); break;
                     }
                 case 408: break;

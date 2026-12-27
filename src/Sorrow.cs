@@ -33,7 +33,7 @@ namespace PixelXmas
         /// 找人来演：先请附近闲着的路人，再是从附近门里出来的人，最后才从画面外走来
         Person Bring(int age, double x, bool passer, Bld door = null, double skip = 16)
         {
-            if (People.Count >= 170) return null; Person best = null; double bd = 150;
+            if (People.Count >= 240) return null; Person best = null; double bd = 150;
             if (passer) foreach (Person p in People) if (p.L.Age == age && p.Loner && p.X > VL && p.X < VR) { double d = Math.Abs(p.X - x); if (d < bd && Barrier(p.X, x) == null) { bd = d; best = p; } }
             if (best == null)
             {

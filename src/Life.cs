@@ -40,9 +40,11 @@ namespace PixelXmas
         {
             In = b; b.People.Add(this); Roll(staff ? b.Def.Uni : '-', staff ? 0 : -1); speed = s.V.Range(12, 19); head = s.V.U() < 0.5 ? 1 : -1; Settle(); Spot q = First(); if (q == null) { F = 0; LX = tx = b.Door; t = 20; return; }
             if (role == 1) { post = q; q.Owner = this; } Take(q); F = q.R.F; Up = F * Bld.FH; LX = q.X; go = false; wait = 0; act = ActOf(q); t = Span() * s.V.U() + 3; Face();
+            // 本来就在屋里的人手边只有平常东西，不会一出门就多出一辆婴儿车
+            if (role == 1 || role == 0 && Hold != 1 && Hold != 3 && Hold != 8 && Hold != 10 || F != 0 && Bulky) Hold = 0;
         }
         /// 从门口走进来的人
-        public static Person Enter(Scene s, Bld b, bool guest) { Person p = new Person(s, b.P.X + b.Door); p.Guest = guest; p.L.Age = guest ? 1 : p.L.Age; p.Go(b); return p; }
+        public static Person Enter(Scene s, Bld b, KidLook k) { Person p = new Person(s, b.P.X + b.Door); p.Guest = true; p.L.Age = 1; p.Hold = 0; p.Kl = k; p.Go(b); return p; }
         public void Follow(Person p, double g) { lead = p; gap = g; seen = p.plan; }
         void Settle() { role = L.Uni != '-' ? 1 : In.Def.Hours == "H" ? 0 : 2; errands = 1 + S.V.Int(3); }
         int ActOf(Spot q) { int a = Life.Of(q.Name, q.Pose); return role == 1 && a == 7 ? 4 : a; }
@@ -58,9 +60,10 @@ namespace PixelXmas
         /// 找最顺路的一处做某类事：同屋优先，不回刚离开的地方
         Spot Find(int a, bool counter = false)
         {
-            Spot best = null; double bs = 1e9; foreach (Room r in In.Rooms) { if (Guest && r.F != 0 || r.F == In.F && (Sleepy || role == 1)) continue; foreach (Spot s in r.Spots) { if (!Open(s) || s == last || (counter ? !Life.Counter(s.Name) : Life.Of(s.Name, s.Pose) != a)) continue; double q = Math.Abs(r.F - F) * 70 + Math.Abs(s.X - LX) + S.V.U() * 40; if (q < bs) { bs = q; best = s; } } } return best;
+            Spot best = null; double bs = 1e9; foreach (Room r in In.Rooms) { if ((Guest || Bulky) && r.F != 0 || r.F == In.F && (Sleepy || role == 1)) continue; foreach (Spot s in r.Spots) { if (!Open(s) || s == last || Kl != null && s.Pose == 'L' || (counter ? !Life.Counter(s.Name) : Life.Of(s.Name, s.Pose) != a)) continue; double q = Math.Abs(r.F - F) * 70 + Math.Abs(s.X - LX) + S.V.U() * 40; if (q < bs) { bs = q; best = s; } } } return best;
         }
-        void Face() { if (spot == null) return; char p = spot.Pose; Dir = p == 'T' || p == 'W' ? 1 : spot.Dx < 0 ? 1 : spot.X < spot.R.X + spot.R.W / 2 ? 1 : -1; }
+        /// 面向自己正在用的家具；没有家具的空地就朝屋子中间
+        void Face() { if (spot == null) return; Dir = spot.Dir != 0 ? spot.Dir : spot.X < spot.R.X + spot.R.W / 2 ? 1 : -1; }
         void Take(Spot q) { bool sat = spot != null && (pose == 'T' || pose == 'L'); Free(); last = spot0; spot0 = q; spot = q; room = q.R; q.User = this; tf = q.R.F; tx = q.X; go = true; wait = sat ? S.V.Range(0.7, 1.3) : S.V.Range(0.2, 0.6); } Spot spot0;
         void Free() { if (spot != null) { spot.User = null; spot = null; } }
         void Quit() { if (post != null) { post.Owner = null; post = null; } }
@@ -87,7 +90,7 @@ namespace PixelXmas
         public void Errand(Bld b, Car c) { quick = true; car = c; Fade = 0; fadeV = 3; Visit(b, 26); }
         /// 走到车门口上地铁 / 从车门里出来
         public bool Board(double lx) { if (go || leaving || Guest || F != -2) return false; Free(); Quit(); tf = -2; tx = lx; go = boarding = true; wait = S.V.Range(0, 0.4); speed = 26; return true; }
-        public static Person Alight(Scene s, Bld b, double lx) { Person p = new Person(s, b.P.X + lx); p.In = b; b.People.Add(p); p.F = -2; p.Up = -2 * Bld.FH; p.LX = lx; p.Fade = 0; p.fadeV = 2.5; p.Settle(); p.Exit(); p.wait = s.V.Range(0.5, 1.6); return p; }
+        public static Person Alight(Scene s, Bld b, double lx) { Person p = new Person(s, b.P.X + lx); if (p.Bulky) p.Hold = 2; p.In = b; b.People.Add(p); p.F = -2; p.Up = -2 * Bld.FH; p.LX = lx; p.Fade = 0; p.fadeV = 2.5; p.Settle(); p.Exit(); p.wait = s.V.Range(0.5, 1.6); return p; }
         public override void Arrive(int dir) { WaitAt = null; t = 0; head = dir; if (goal == null && (target - X) * dir < 20) { target = X + dir * S.V.Range(20, 70); then = 0; } }
         public void Remove() { Free(); Quit(); if (In != null) In.People.Remove(this); In = null; Gone = true; }
         double Phase { get { return (L.Coat * 5 + L.Skin * 3 + L.Hair * 7 + L.Pants * 11) % 20 / 20.0; } }
@@ -138,7 +141,7 @@ namespace PixelXmas
         /// 一件事做完了，接下来呢
         void Next()
         {
-            if (spot == null) { if (Guest) t = 5; else Exit(); return; } if (quick) { Exit(); return; } Spot q = null;
+            if (spot == null) { if (Guest) t = 5; else Exit(); return; } if (quick) { if (Hold == 21) Hold = 0; /* 快递送到了 */ Exit(); return; } Spot q = null;
             if (role == 1)
             {
                 if (spot != post) { if (post != null && post.User == null) Take(post); else Stay(); return; }
@@ -161,7 +164,7 @@ namespace PixelXmas
         // ---- 街上 ----
         void StepStreet(double dt)
         {
-            if (run && t < -30) { run = false; speed = 15; } if (X < -30 || X > S.W + 30) { Gone = true; return; }
+            if (run && t < -30) { run = false; speed = 15; } if (X < -56 || X > S.W + 56) { Gone = true; return; }
             if (lead != null) { if (lead.Gone || lead.Ride != null) lead = null; else if (lead.In != null) { goal = lead.In; lead = null; t = 0; } else if (seen != lead.plan) { seen = lead.plan; over = lead.over; no = lead.no; goal = lead.goal; head = lead.head; target = lead.target - head * gap; then = 0; t = 0; look = 0; } }
             if (goal != null && goal.Dead) { goal = null; target = X; } if (goal != null) target = goal.P.X + goal.Door; if (quick && from != null) { if (car == null || !S.Parked(car)) quick = false; else target = car.X + car.P.W / 2; }
             double d = target - X; Giant g; int side; double e = Edge(target, out g, out side); if (g != null)
@@ -191,7 +194,7 @@ namespace PixelXmas
         /// 走到大型地形跟前又不打算过去：在这一岸看看风景、聊聊天、走一走，想走了再往回走
         void Linger(Giant g, int side)
         {
-            goal = null; chat = look = 0; WaitAt = null; head = side == 0 ? 1 : -1; int k = D.Pick("shore.do"); double e = side == 0 ? g.X : g.X1, room = Math.Max(Slot + 2, Math.Min(k == 3 ? 220 : 110, side == 0 ? e - S.VL - 10 : S.VR - 10 - e));
+            goal = null; chat = look = 0; WaitAt = null; head = side == 0 ? 1 : -1; int k = D.Pick("shore.do"); double e = side == 0 ? g.X : g.X1, room = Math.Max(Slot + 2, Math.Min(k == 3 ? 220 : 110, side == 0 ? e - 10 : S.W - 10 - e));
             if (k == 4 || k == 5) { head = -head; if (k == 4) Seek(); else Pass(); return; }
             double far = -1; for (int i = 0; i < 4; i++) { double x = e - head * S.V.Range(5, room), near = 1e9; foreach (Person p in S.People) if (p != this && p.In == null && p.Ride == null) near = Math.Min(near, Math.Min(Math.Abs(p.X - x), Math.Abs(p.target - x))); if (near > far) { far = near; target = x; } } /* 找个不挤的地方 */ then = k == 0 || k == 3 ? 4 : k == 1 ? 5 : 3; plan++;
         }

@@ -9,12 +9,14 @@ namespace PixelXmas
     {
         public double X, Y, VX, VY; public int Dir = 1; public bool Air, Gone; protected Scene S;
         public Carrier Ride; public Giant WaitAt; public int WaitSide; public double Slot, HopX, HopY, HopT, HopLen; public bool Off; public int Place; protected Giant over, no; /* 决定要过的地形；已经想过要不要过的地形 */ double since; public double Since { get { return since; } } protected void Queue(Giant g, int side) { if (WaitAt != g) since = S.T; WaitAt = g; WaitSide = side; } // 坐在谁身上；在哪片地形的哪一岸等；排队的位置；上下船的过渡
-        protected Body(Scene s, double x) { S = s; X = x; Y = s.Ground(x); Slot = s.V.Range(4, 34); }
+        protected Body() { } protected Body(Scene s, double x) { S = s; X = x; Y = s.Ground(x); Slot = s.V.Range(4, 34); }
         /// 到对岸了
         public virtual void Arrive(int dir) { }
         /// 目标在大型地形对面：返回岸边的站位；没有阻挡时返回 NaN
         protected double Edge(double target, out Giant g, out int side) { g = S.Giants.Count == 0 ? null : S.Barrier(X, target); side = target > X ? 0 : 1; return g == null ? double.NaN : side == 0 ? g.X - Slot : g.X1 + Slot; }
         public virtual void Shift(double d) { X -= d; }
+        /// 世界卷动后，画面边上的地面可能高了或低了：站着的跟着新地面走
+        public void Footing() { if (Ride == null && !Air) Y = S.Ground(X); }
         /// 水平移动 + 自动跳上方块台阶
         protected void Move(double dt, double speed)
         {
@@ -25,7 +27,7 @@ namespace PixelXmas
                 if (S.Ground(X + Dir * 4) >= Y - 3.5) X += speed * dt;
             }
             double g = S.Ground(X);
-            if (Air || g > Y + 3.5) { Air = true; VY += Scene.Grav * dt; Y += VY * dt; if (VY > 0 && Y >= g) { Y = g; VY = 0; Air = false; Landed(); } }
+            if (Air || g > Y + 3.5) { Air = true; VY += Scene.Grav * dt; Y += VY * dt; if (VY <= 0 && Y > g + 3.5) Y = g; /* 起跳时画面边上的地面又抬高了一级：从新的地面接着跳，不埋在土里 */ if (VY > 0 && Y >= g) { Y = g; VY = 0; Air = false; Landed(); } }
             else Y = g;
         }
         protected virtual void Landed() { S.Puff(X, Y, 3, Pal.Snow1, 14); }
@@ -38,7 +40,9 @@ namespace PixelXmas
         public int Phase { get { return phase; } }
         public bool Hidden { get { return State == Act.Play && phase == 2 && (play == 5 || play == 7 || play == 12); } }
         public bool Behind { get { return State == Act.Play && phase > 0 && (play == 10 || (play == 1 && Math.Sin(ph) < 0)); } }
-        public Kid(Scene s, double x) : base(s, x) { speed = D.Normal("kid.speed", 9, 28); life = D.Exp("kid.stay"); blinkT = S.V.Range(1, 4); ph = S.V.Range(0, 6); if (x < 0 || x > s.W) { State = Act.Walk; target = s.Bound(x, s.V.Range(s.VL + 30, s.VR - 30)); t = 60; } else Decide(); }
+        public Kid(Scene s, double x) : base(s, x) { speed = D.Normal("kid.speed", 9, 28); life = D.Exp("kid.stay"); blinkT = S.V.Range(1, 4); ph = S.V.Range(0, 6); head = s.V.U() < 0.5 ? 1 : -1; Decide(); }
+        double fade = 1, fadeV; /// 从屋里出来：在门口慢慢现身
+        public void FadeIn() { fade = 0; fadeV = 2.5; }
         public bool Free { get { return Ride == null && WaitAt == null && (State == Act.Walk || State == Act.Run || State == Act.Idle || State == Act.Catch || State == Act.Wave || State == Act.Jump || State == Act.Cheer); } }
         public string Doing { get { string[] n = { "散步", "奔跑", "发呆", "堆雪人", "打雪仗", "躺雪天使", "接雪花", "滑雪橇", "蹦跳", "烤火", "挥手", "摔倒", "大笑", "愣住", "追礼物", "回家", "欢呼" }; return State == Act.Play ? Plays[play] : n[(int)State]; } }
         public override void Shift(double d) { X -= d; target -= d; if (State != Act.Play) x0 -= d; } // 互动时 x0 是相对物件的偏移
@@ -46,12 +50,11 @@ namespace PixelXmas
         public void Release() { if (man != null) { man.Helpers--; man = null; } foe = null; gift = null; if (toy != null) { toy.In.Remove(this); toy = null; } if (guest != null) { guest.Remove(); guest = null; } }
         void Set(Act a, double time) { Release(); State = a; t = time; phase = 0; ph = 0; WaitAt = null; }
         public void Aboard() { if (State != Act.Leave) Set(Act.Walk, 60); }
-        public override void Arrive(int dir) { if (X < -8 || X > S.W + 8) { Gone = true; return; } if (State != Act.Leave) { Set(Act.Walk, 12); target = X + dir * S.V.Range(15, 60); } else t = Math.Max(t, 30); }
+        public override void Arrive(int dir) { if (X < 0 || X > S.W) { Gone = true; return; } if (State != Act.Leave) { Set(Act.Walk, 12); target = X + dir * S.V.Range(15, 60); } else t = Math.Max(t, 30); }
 
         void Decide()
         {
-            if (life <= 0) { Leave(); return; }
-            if (Behindhand && X < S.VL + 25) { Catchup(); return; } // 落在镜头后面了，先跑上来
+            if (life <= 0 && Leave()) return;
             if (D.Chance("kid.interact")) { Prop q = S.Toy(X); if (q != null) { Interact(q); return; } } // 附近没有物件就照常往下掷
             int a = D.Pick(lastAct < 0 ? "kid.act" : "kid.next." + lastAct); lastAct = a; double dur = 3 + D.Exp("kid.do");
             if (D.Chance("kid.emote.on")) Emote(D.Pick("kid.emote"), 1.8);
@@ -65,15 +68,12 @@ namespace PixelXmas
                 case 4: if (!StartFight(null)) Go(Act.Run); break;
                 case 5: if (S.Ice(X) || S.Base(X - 12) != S.Base(X) || S.Base(X + 12) != S.Base(X)) Go(Act.Walk); else Set(Act.Angel, dur + 2); break;
                 case 6: Set(Act.Catch, dur); break;
-                case 7: Set(Act.Sled, 9); target = X > (S.VL + S.VR) / 2 ? X - S.V.Range(120, 300) : X + S.V.Range(120, 300); target = S.Bound(X, Math.Max(S.VL + 15, Math.Min(S.VR - 15, target))); break;
+                case 7: Set(Act.Sled, 9); target = X + head * S.V.Range(120, 300); target = S.Bound(X, target); break;
                 case 8: Set(Act.Jump, dur * 0.7); break;
-                case 9: fire = S.Fire(); if (fire == null || S.Barrier(X, fire.X + 10) != null) Go(Act.Walk); else { Set(Act.Fire, 40); target = fire.X + 10 + (X < fire.X + 10 ? -1 : 1) * S.V.Range(17, 27); ball = dur + 4; } break;
+                case 9: fire = S.Fire(X); if (fire == null || S.Barrier(X, fire.X + 10) != null) Go(Act.Walk); else { Set(Act.Fire, 40); target = fire.X + 10 + (X < fire.X + 10 ? -1 : 1) * S.V.Range(17, 27); ball = dur + 4; } break;
                 default: Set(Act.Wave, dur * 0.7); break;
             }
         }
-        void Catchup() { Set(Act.Run, 30); target = S.Bound(X, S.VL + S.V.Range(0.2, 0.85) * S.VW); }
-        /// 镜头往前走时要不要追：前面横着大型地形就不追了，留在这一岸接着玩
-        bool Behindhand { get { return S.Moving && (S.Giants.Count == 0 || S.Barrier(X, S.VL + S.VW * 0.5) == null); } }
         /// 要不要过去，每片地形只想一次；排队的人多了就不去
         bool Cross(Giant g, int side) { if (over == g) return true; if (no == g) return false; no = g; if (!S.Room(g, side, 1) || !D.Chance("giant.kid")) return false; over = g; return true; }
         void Interact(Prop q)
@@ -107,30 +107,30 @@ namespace PixelXmas
                 case 2: q.Shine = 4; for (int i = 0; i < 14; i++) S.Puff(cx, q.Y - q.S.H + 12, 1, 0xFFE9A8, 30, 50); S.Say("有小孩对着圣诞树许了愿"); break;
                 case 4: if (phase == 1) { phase = 2; t = 2.6; ph = 0; q.Open(3, q.Who == 1 ? 1 : q.Who == 0 ? 0 : S.V.Int(2)); treat = D.Pick("knock.treat"); return; } hold = 9; Emote(0, 1.8); S.Say("长辈开门送了" + D.Get("knock.treat").Opts[treat]); break;
                 case 5: if (phase == 1) { phase = 2; t = 2 + D.Exp("kid.warm"); q.In.Add(this); return; } if (phase == 2) { phase = 3; t = 0.5; q.In.Remove(this); q.Open(1, -1); return; } Emote(4, 1.6); break;
-                case 12: if (phase == 1) { phase = 2; t = 4 + D.Exp("kid.warm"); guest = Person.Enter(S, q.B, true); guest.L.Coat = Look.Coat; guest.L.Hair = Look.Hair; guest.L.Skin = Look.Skin; S.People.Add(guest); return; } if (guest != null && !guest.Gone) { if (!guest.Outside) { guest.Bye(); t = 0.1; return; } X = guest.X; Y = S.Ground(X); guest.Remove(); guest = null; } S.Say("有小孩从" + q.B.Def.Name + "里跑出来"); break;
+                case 12: if (phase == 1) { phase = 2; t = 4 + D.Exp("kid.warm"); guest = Person.Enter(S, q.B, Look); S.People.Add(guest); return; } if (guest != null && !guest.Gone) { if (!guest.Outside) { guest.Bye(); t = 0.1; return; } X = guest.X; Y = S.Ground(X); guest.Remove(); guest = null; } S.Say("有小孩从" + q.B.Def.Name + "里跑出来"); break;
                 case 7: if (phase == 1) { phase = 2; t = S.V.Range(4, 10); return; } break;
                 case 9: Emote(4, 1.4); Set(Act.Laugh, 1.4); return;
                 case 11: q.Shine = 5; break;
             }
-            Set(Act.Cheer, 1.1);
+            if (S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); } Set(Act.Cheer, 1.1);
         }
-        /// 认准一个方向走，走到画面边上才折回来
+        /// 认准一个方向走。前面那段路越受小孩喜欢越愿意去，不然多半歇一下再往回走；画面在哪里，小孩并不知道。
+        /// 这是带方向的 Metropolis 走法：走得再久，每段路上的人数仍然和那里的密度成正比
         void Go(Act a)
         {
-            double d = 25 + Math.Abs(D.Normal("kid.go")) * (a == Act.Run ? 1.7 : 1); Set(a, 25); double lo = S.VL + (S.Moving ? S.VW * 0.12 : 12), hi = S.VR - 12; if (head == 0) head = X < (S.VL + S.VR) / 2 ? 1 : -1; if (head > 0 ? X + d > hi : X - d < lo) head = X - lo > hi - X ? -1 : 1; target = Math.Max(S.VL + 12, Math.Min(hi, X + head * d));
-            Giant g = S.Giants.Count == 0 ? null : S.Barrier(X, target); if (g == null) return; int side = X <= g.X ? 0 : 1; if (Cross(g, side)) return;
+            double d = 25 + Math.Abs(D.Normal("kid.go")) * (a == Act.Run ? 1.7 : 1), here = Math.Max(1e-5, S.KidsPer(X)), there = S.KidsPer(X + head * d); if (there < here && S.V.U() * here > there) { head = -head; Set(Act.Idle, S.V.Range(0.8, 2.5)); Dir = head; return; }
+            Set(a, 25); target = X + head * d; Giant g = S.Giants.Count == 0 ? null : S.Barrier(X, target); if (g == null) return; int side = X <= g.X ? 0 : 1; if (Cross(g, side)) return;
             // 不过去：先走到岸边；已经在岸边就看一会儿，或者掉头沿岸往回走
-            target = S.Bound(X, target); if (Math.Abs(target - X) > 14) return; head = side == 0 ? -1 : 1; double back = Math.Max(S.VL + 12, Math.Min(hi, X + head * d));
-            if (Math.Abs(back - X) < 14 || (back - X) * head < 0 || D.Chance("shore.look")) { Set(D.R.U() < 0.25 ? Act.Wave : Act.Idle, 3 + D.Exp("kid.do") * 0.7); Dir = -head; } else target = back;
+            target = S.Bound(X, target); if (Math.Abs(target - X) > 14) return; head = side == 0 ? -1 : 1;
+            if (D.Chance("shore.look")) { Set(D.R.U() < 0.25 ? Act.Wave : Act.Idle, 3 + D.Exp("kid.do") * 0.7); Dir = -head; } else target = S.Bound(X, X + head * d);
         }
-        void Leave()
+        /// 玩够了：回附近的屋里去。附近没有门就接着玩；在画面外的可以直接离开
+        bool Leave()
         {
-            Set(Act.Leave, 90); home = D.Chance("kid.home") ? S.House() : null; target = home != null ? home.X + home.Door : X < S.W / 2 ? -14 : S.W + 14; if (S.Giants.Count == 0 || S.Barrier(X, target) == null) return;
-            home = null; target = X < S.W / 2 ? -14 : S.W + 14; if (S.Barrier(X, target) != null) target = S.W - target; over = S.Barrier(X, target); // 回家不用过河；两头都拦着才过去
+            life = D.Exp("kid.stay"); bool none = S.Cfg.Kids < 0.5; if (!D.Chance("kid.home") && !none) return false; if (S.Unseen(X)) { Gone = true; return true; }
+            home = S.DoorNear(X); if (home == null && !none) return false; Set(Act.Leave, 60); target = home != null ? home.X + home.Door : S.Bound(X, X + head * 2000); return true;
         }
-        public bool Going { get { return life <= 0 || State == Act.Leave; } }
-        /// 这里人太多了，玩完手上这件事就回去
-        public void GoHome() { life = 0; }
+        public bool Going { get { return State == Act.Leave || fadeV < 0; } }
         public void Awe() { if (Free) { Set(Act.Wave, S.V.Range(2, 4.5)); Emote(3, 1.6); } }
         public void Chase(Present p) { Set(Act.Gift, 40); gift = p; Emote(3, 1.2); }
         public bool JoinFight() { return Free && StartFight(null); }
@@ -180,7 +180,7 @@ namespace PixelXmas
             Giant g; int side; double e = Edge(target, out g, out side); if (g != null)
             {
                 if (State != Act.Walk && State != Act.Run && State != Act.Leave) { Decide(); return false; } // 只为了玩，不值得过去
-                if (over != g) { if (State == Act.Leave) Leave(); else target = S.Bound(X, target); return false; }
+                if (over != g) { if (State == Act.Leave) { life = D.Exp("kid.stay"); Decide(); } else target = S.Bound(X, target); return false; }
                 double q = e - X; if (Math.Abs(q) > 2.5) { WaitAt = null; Move(dt, Math.Sign(q) * sp); Steps(sp * 1.6); return false; } Move(dt, 0); Dir = side == 0 ? 1 : -1;
                 if (WaitAt != g) { Queue(g, side); t = 90; } else if (State != Act.Leave && S.T - Since > 25 + Slot) { over = null; Decide(); } return false; // 等久了就不等了，接着玩
             }
@@ -190,14 +190,15 @@ namespace PixelXmas
         public void Step(double dt)
         {
             if (Ride != null) { ph += dt * 6; life -= dt; if (emoT > 0) emoT -= dt; if ((blinkT -= dt) < -0.13) blinkT = S.V.Range(1.5, 5); return; } if (S.Giants.Count > 0 && S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); }
-            if (X > S.W + 50) { Gone = true; return; } if (X < 24 && Behindhand && State != Act.Leave && State != Act.Run && State != Act.Walk && !Air) Catchup(); if (X < -60) { Gone = true; return; }
-            hold -= dt; life -= dt; t -= dt; if (emoT > 0) emoT -= dt; if ((blinkT -= dt) < -0.13) blinkT = S.V.Range(1.5, 5);
+            if (X < -20 || X > S.W + 20) { Gone = true; return; }
+            if (fadeV != 0) { fade += fadeV * dt; if (fade >= 1) { fade = 1; fadeV = 0; } else if (fade <= 0 && fadeV < 0) { Gone = true; return; } if (fadeV < 0) { Move(dt, 0); return; } }
+            hold -= dt; life -= dt * S.Tired; t -= dt; if (emoT > 0) emoT -= dt; if ((blinkT -= dt) < -0.13) blinkT = S.V.Range(1.5, 5);
             if ((sec += dt) >= 1) { sec -= 1; if (S.Ice(X) && (State == Act.Walk || State == Act.Run) && D.Chance("ice.slip")) { Set(Act.Fall, 1.6); return; } }
             switch (State)
             {
                 case Act.Walk: case Act.Run: if (Toward(dt, State == Act.Run ? speed * 2.3 : speed) || t < 0) Decide(); return;
-                case Act.Leave: if (X < -12 || X > S.W + 12) { Gone = true; return; }
-                    if (Toward(dt, speed * 1.4) || t < 0) { Gone = true; if (home != null) home.Open(0.9, -1); } return;
+                case Act.Leave: if (S.Unseen(X)) { Gone = true; return; }
+                    if (Toward(dt, speed * 1.4)) { fadeV = -2.5; if (home != null && home.Kind == 3) home.Open(0.9, -1); } else if (t < 0) { life = D.Exp("kid.stay"); Decide(); } return;
                 case Act.Gift:
                     if (!S.Gifts.Contains(gift)) { Set(Act.Idle, 0.8); return; } target = gift.X; if (Math.Abs(X - target) < 7) { S.Open(gift); Set(Act.Cheer, 2.2); Emote(0, 2); } else Toward(dt, speed * 2.5); return;
                 case Act.Play: DoPlay(dt); return;
@@ -250,10 +251,10 @@ namespace PixelXmas
             if (WaitAt != null && !Air) p = PixelXmas.Pose.Stand; if (Ride != null) { int k = Ride.G.Kind; p = k == 3 ? PixelXmas.Pose.Cheer : Off || HopT < 1 || (k == 4 || k == 5) && Ride.Go ? PixelXmas.Pose.Walk : k == 7 ? PixelXmas.Pose.Sit : k == 2 || Look.Skin % 2 == 0 ? PixelXmas.Pose.Stand : PixelXmas.Pose.Wave; }
             if (Air && (p == PixelXmas.Pose.Walk || p == PixelXmas.Pose.Stand)) p = PixelXmas.Pose.Cheer;
             Pix s = Art.Kid(Look, p, a, blink, happy); int x = (int)Math.Round(X), y = (int)Math.Round(Y) + oy;
-            if (rot) { c.Draw(s, x - Art.KH / 2, y - 21, Dir < 0, true); return; }
+            int al = (int)(255 * Math.Max(0, Math.Min(1, fade))); if (rot) { c.Draw(s, x - Art.KH / 2, y - 21, Dir < 0, true, al); return; }
             if (State == Act.Sled) { int d = Dir; c.Rect(x - 9, y + 1, 18, 2, Pal.Red); c.Rect(x - 9, y + 2, 18, 1, Pal.RedD); c.Rect(x - 8, y + 4 - 1, 17, 1, Pal.Gold); c.Rect(d > 0 ? x + 9 : x - 11, y - 1, 2, 3, Pal.Gold); }
             if (State == Act.Build && phase == 1) { double r = 2 + ball * 4.5; int bx = x + Dir * (int)(7 + r); c.Ball(bx, y - r + 1, r + 0.8, 0x7F9FCB, 0x7F9FCB, 0x7F9FCB); c.Ball(bx, y - r + 1, r, Pal.Snow1, Pal.Snow2, Pal.Snow3); double q = X * 0.35; c.Set(bx + (int)(Math.Cos(q) * r * 0.6), y - (int)r + 1 + (int)(Math.Sin(q) * r * 0.6), Pal.Snow4); }
-            c.Draw(s, Dir > 0 ? x - Art.KX : x - (Art.KW - 1 - Art.KX), y - Art.KY + 1, Dir < 0);
+            c.Draw(s, Dir > 0 ? x - Art.KX : x - (Art.KW - 1 - Art.KX), y - Art.KY + 1, Dir < 0, false, al);
             if (State == Act.Play && phase == 1 && play == 0) { c.Rect(x - 2, y - 28, 4, 4, Pal.Coat[(Look.Coat + 3) % 7]); c.Set(x - 1, y - 27, 0xFFFFFF); c.Rect(x - 1, y - 29, 2, 1, Pal.Gold); }
             if (State == Act.Play && phase == 1 && play == 3) c.Draw(Art.Gift(Look.Coat % 4), x - 6 + (Math.Sin(ph * 2.5) > 0 ? 1 : -1), y - 37);
             if (hold > 0 && !rot && (State == Act.Walk || State == Act.Run || State == Act.Idle || State == Act.Cheer)) Art.Treat(c, x + (Dir > 0 ? 5 : -8), y - 11, treat);
@@ -269,20 +270,19 @@ namespace PixelXmas
     {
         public int Kind; double t, target, life = D.Exp("animal.stay"), ph; bool go; static readonly double[] Sp = { 24, 30, 9, 11, 13, 19 };
         public override void Shift(double d) { X -= d; target -= d; }
-        public Critter(Scene s, double x) : base(s, x) { Kind = s.Species(x); go = true; target = s.V.Range(s.VL + 20, s.VR - 20); t = 40; if (x > 0 && x < s.W) target = x + s.V.Range(-40, 40); target = s.Bound(x, target); }
+        public Critter(Scene s, double x) : base(s, x) { Kind = s.Species(x); go = true; t = 40; target = x + s.V.Range(-40, 40); target = s.Bound(x, target); }
         public void Step(double dt)
         {
-            life -= dt; t -= dt; if (X < -40) { Gone = true; return; } if (S.Giants.Count > 0) { if (S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); } target = S.Bound(X, target); }
+            life -= dt; t -= dt; if (X < -20 || X > S.W + 20) { Gone = true; return; } if (life <= 0) { if (S.Unseen(X)) { Gone = true; return; } life = D.Exp("animal.stay"); } /* 画面里的不会凭空消失 */ if (S.Giants.Count > 0) { if (S.GiantAt(X) != null) { X = S.Bank(X); Y = S.Ground(X); } target = S.Bound(X, target); }
             if (go)
             {
-                double d = target - X; if (Math.Abs(d) < 2 || t < 0) { if (life <= 0) { Gone = true; return; } go = false; t = S.V.Range(1, 6); return; }
+                double d = target - X; if (Math.Abs(d) < 2 || t < 0) { go = false; t = S.V.Range(1, 6); return; }
                 if (Kind == 1 && !Air && S.Ground(X + Math.Sign(d) * 5) >= Y - 3.5) { // 前面是台阶时不小跳，交给 Move 用足够的高度跳上去
                     VY = -52; Air = true; }
                 Move(dt, Math.Sign(d) * Sp[Kind]); ph += dt * Sp[Kind] * 0.35;
             }
-            else { Move(dt, 0); if (t < 0) { go = true; t = 40; if (life <= 0) target = X < S.W / 2 ? -20 : S.W + 20; else target = Math.Max(S.VL + 12, Math.Min(S.VR - 12, X + S.V.Range(-90, 90) + (S.Moving ? 25 : 0))); } }
+            else { Move(dt, 0); if (t < 0) { double q = X + S.V.Range(-90, 90), a = S.BeastsPer(X, Kind), b = S.BeastsPer(q, Kind); if (b > 0 && (b >= a || S.V.U() * a < b)) { go = true; t = 40; target = q; } else t = S.V.Range(1, 6); } } // 只在适合自己的地方溜达
         }
-        public bool Going { get { return life <= 0; } } public void GoHome() { life = 0; }
         public void March(double x) { go = true; target = x; t = 1e6; life = 1e6; }
         protected override void Landed() { }
         public void Draw(Pix c) { Pix p = Kind == 5 ? Art.Deer(go ? (int)ph : 0, false) : Art.Animal(Kind, go ? (int)ph : 0); c.Draw(p, (int)Math.Round(X) - p.W / 2, (int)Math.Round(Y) - p.H + 2, Dir < 0); }

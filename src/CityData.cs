@@ -4,7 +4,14 @@ using System.Collections.Generic;
 
 namespace PixelXmas
 {
-    public class Piece { public string Name; public int W, H, Dx; public char Pose; public List<int[]> Ops = new List<int[]>(); /* 颜色字符,x,离地高,w,h */ public Pix Baked; public bool Anim; }
+    public class Piece { public string Name; public int W, H, Dx; public char Pose; public List<int[]> Ops = new List<int[]>(); /* 颜色字符,x,离地高,w,h */ public Pix Baked; public bool Anim, Flip; Piece other;
+        /// 左右对调的同一件家具：椅子、屏幕、人站的位置一起换边
+        public Piece Mirror()
+        {
+            if (other != null) return other; Piece m = new Piece(); m.Name = Name; m.W = W; m.H = H; m.Pose = Pose; m.Anim = Anim; m.Flip = true; m.Dx = W - 1 - Dx;
+            foreach (int[] o in Ops) m.Ops.Add(new int[] { o[0], W - o[1] - o[3], o[2], o[3], o[4] }); return other = m;
+        }
+    }
     public class RoomDef { public string Key, Name; public int Wall, Floor; public string[] Pieces; }
     public class BldDef { public string Name, Weights, Mat, Roof, Icon, Hours; public int W0, W1, F0, F1, Base; public char Uni; public string[] G, U, L; }
 
@@ -421,10 +428,10 @@ elf;精灵工坊;B8D8A8;8A5A44;toys conv xtree sew teddy".Replace("bench2", "ben
 救护车;38;N;w0,4,38,16 r0,8,38,2 r10,11,3,7 r8,13,7,3 l29,11,8,7 330,20,5,2 x6,0,6,6 g8,2,2,2 x27,0,6,6 g29,2,2,2 L36,6,2,2
 消防车;50;N;r0,4,50,14 R0,4,50,2 l40,11,8,6 w3,11,30,1 g2,18,32,2 g4,20,30,1 342,18,5,2 x7,0,7,7 g9,2,3,3 x37,0,7,7 g39,2,3,3 L48,6,2,2
 铲雪车;42;N;o6,4,26,8 Y6,4,26,1 o20,12,12,9 l24,13,7,6 324,21,4,2 G34,0,3,12 y37,0,3,13 x9,0,7,7 g11,2,3,3 x24,0,7,7 g26,2,3,3
-快递三轮;30;N;y0,4,18,14 k3,9,12,4 G18,4,10,2 k19,7,5,2 s21,9,4,8 r20,16,6,4 G26,4,1,9 x2,0,6,6 x22,0,6,6
-摩托车;22;N;x0,0,7,7 g2,2,3,3 x15,0,7,7 g17,2,3,3 r5,5,11,3 k4,8,7,2 u7,9,4,7 s8,16,4,4 r7,18,6,4 G15,7,1,5
-自行车客;20;N;x0,0,7,7 W2,2,3,3 x12,0,7,7 W14,2,3,3 n4,5,11,1 k4,8,4,1 p6,9,4,7 s7,16,4,4 B7,19,4,2 G13,6,1,6
-马拉雪橇;52;N;B2,2,24,2 y0,0,28,1 r3,4,20,7 s8,11,4,4 n7,8,6,5 s15,11,4,4 p14,8,6,5 b32,6,14,6 b44,10,5,7 k47,14,1,1 B33,0,2,6 B43,0,2,6 G26,7,8,1
+快递三轮;30;N;y0,4,18,14 k3,9,12,4 G18,4,10,2 k19,7,5,2 G26,4,1,9 x2,0,6,6 x22,0,6,6
+摩托车;22;N;x0,0,7,7 g2,2,3,3 x15,0,7,7 g17,2,3,3 r5,5,11,3 k4,8,7,2 G15,7,1,5
+自行车客;20;N;x0,0,7,7 W2,2,3,3 x12,0,7,7 W14,2,3,3 n4,5,11,1 k4,8,4,1 G13,6,1,6
+马拉雪橇;52;N;B2,2,24,2 y0,0,28,1 r3,4,20,7 b32,6,14,6 b44,10,5,7 k47,14,1,1 B33,0,2,6 B43,0,2,6 G26,7,8,1
 双层巴士;52;N;r0,4,52,32 R0,19,52,2 l3,22,8,8 l14,22,8,8 l25,22,8,8 l36,22,8,8 l3,9,8,8 l14,9,8,8 l25,9,8,8 l42,9,8,9 x8,0,7,7 g10,2,3,3 x37,0,7,7 g39,2,3,3 L50,7,2,2
 垃圾车;44;N;N0,4,28,18 n2,6,24,14 g0,8,3,12 w29,4,14,13 l35,10,7,6 x6,0,7,7 g8,2,3,3 x31,0,7,7 g33,2,3,3 L42,6,2,2", Cars);
             P(@"客机;60;N;w4,6,48,8 W4,6,48,2 u4,10,46,1 w0,12,7,10 r0,17,5,5 l46,10,4,2 g20,2,14,4 l12,11,1,1 l16,11,1,1 l20,11,1,1 l24,11,1,1 l28,11,1,1 l32,11,1,1 l36,11,1,1 324,1,2,1

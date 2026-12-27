@@ -209,14 +209,11 @@ namespace PixelXmas
         }
         public const int WX = 31, WW = 19, WH = 13; // 木屋大窗在精灵里的位置和大小
         static int Warm(int c) { return Pix.Mix(c, 0xFFB65E, 0.16); }
+        static Person Granny(int who) { Person v = Person.Extra(who, '-', 2, who == 0 ? 4 : 1); v.L.Cut = who == 0 ? 1 : 3; v.L.Skin = 0; return v; }
         static void Bust(Pix p, int x, int who, int dir, int bob)
         {
-            // who：0 奶奶（发髻、眼镜、围裙） 1 爷爷（白胡子、毛背心）
-            int skin = Warm(0xF3CBA9), hair = Warm(0xE3E6F0), hairD = Warm(0xB4BACD), top = who == 0 ? Warm(0xA6577C) : Warm(0x3F7F62), topD = who == 0 ? Warm(0x7F3F62) : Warm(0x2C5F4B), y = 2 + bob;
-            p.Rect(x - 3, y + 6, 7, 6, top); p.Rect(dir > 0 ? x - 3 : x + 3, y + 6, 1, 6, topD); p.Rect(x - 2, y + 1, 5, 5, skin);
-            if (who == 0) { p.Rect(x - 2, y, 5, 2, hair); p.Rect(dir > 0 ? x - 2 : x + 2, y + 1, 1, 4, hair); p.Rect(x - 1, y - 2, 3, 2, hairD); p.Rect(x - 1, y + 7, 3, 5, Warm(Pal.Cream)); }
-            else { p.Rect(x - 2, y, 5, 1, hair); p.Rect(dir > 0 ? x - 2 : x + 2, y, 1, 4, hair); p.Rect(x - 2, y + 4, 5, 3, hair); p.Set(x + dir, y + 4, skin); p.Rect(x - 1, y + 8, 1, 4, Warm(Pal.Gold)); }
-            int e = dir > 0 ? x : x - 2; p.Set(e, y + 2, Pal.Ink); p.Set(e + 2, y + 2, Pal.Ink); if (who == 0) { p.Set(e + 1, y + 2, hairD); p.Set(e, y + 4, Warm(0xF0908E)); }
+            // who：0 奶奶（长发） 1 爷爷（白胡子）。和街上的老人同一套画法，窗里只露出上半身
+            Person v = Granny(who); Person.Part(p, v.Still, 7, v.HeadY, 8, WH + 3 - bob, dir > 0 ? x - 4 : x - 3, 2 + bob, dir < 0);
         }
         /// 长辈和他手上的活。act 与概率表 elder.act 的顺序一致
         static void Elder(Pix p, int cx, int range, int who, int act, double t)
@@ -241,7 +238,7 @@ namespace PixelXmas
             Pix p = new Pix(WW, WH); for (int y = 0; y < WH; y++) p.Rect(0, y, WW, 1, y < 4 ? 0xF6C877 : y < 9 ? 0xE9AC5E : 0xD08C4C);
             p.Rect(1, 5, 4, 1, 0xC98F52); p.Set(2, 4, 0xB8604F); p.Set(3, 4, 0x5F8F72); p.Rect(14, 4, 3, 3, 0xD39A5A); p.Set(15, 5, 0x6F9BB8); // 搁板和挂画
             if (who == 2) { Elder(p, 5, 1, 0, act, t); Elder(p, 13, 1, 1, act2, t + 1.7); } else Elder(p, 9, 5, who, act, t);
-            for (int i = 0; i < Math.Min(2, guests.Count); i++) { KidLook k = guests[i].Look; int x = i == 0 ? WW - 6 : 1, y = WH - 5 + (Math.Sin(t * 4 + i * 2) > 0 ? 1 : 0); p.Rect(x, y, 5, 5, Warm(Skin[k.Skin])); p.Rect(x, y, 5, 1, Hair[k.Hair]); p.Rect(x, y - 1, 5, 1, Pal.Coat[k.Coat]); p.Set(x + 1, y + 2, Pal.Ink); p.Set(x + 3, y + 2, Pal.Ink); }
+            for (int i = 0; i < Math.Min(2, guests.Count); i++) { KidLook k = guests[i].Look; int up = Math.Sin(t * 1.3 + i * 2) > 0 ? 1 : 0; p.Draw(Kid(k, Pose.Stand, 0, t * 0.3 % 1 < 0.04, true), i == 0 ? WW - 21 : -10, WH - 19 - up, i == 1); } // 趴在窗边往外看，还是街上那顶帽子
             p.Rect(0, 1, WW, 1, Pal.WoodDD); p.Rect(6, 0, 1, 1, Pal.WoodDD); p.Rect(12, 0, 1, 1, Pal.WoodDD); // 只留上横档，不挡住人
             for (int y = 2; y < WH - 1; y++) { p.Set(0, y, y < 8 ? Pal.Red : Pal.RedD); p.Set(WW - 1, y, y < 8 ? Pal.Red : Pal.RedD); } p.Rect(1, 2, 2, 2, Pal.Red); p.Rect(WW - 3, 2, 2, 2, Pal.Red); // 窗帘
             for (int i = 0; i < WW; i++) if (i % 3 != 1) p.Set(i, WH - 1, Pal.Snow2); return p;
@@ -256,7 +253,7 @@ namespace PixelXmas
         public static void Door(Pix c, int x, int y, int who, double t)
         {
             c.Rect(x, y, 10, 17, 0xE9AC5E); c.Rect(x, y, 10, 4, 0xF6C877); c.Rect(x, y + 13, 10, 4, 0xC27F47); c.Rect(x - 3, y, 3, 18, Pal.RedD); c.Set(x - 2, y + 9, Pal.Gold);
-            if (who >= 0) { Pix p = new Pix(10, 16); Bust(p, 5, who, -1, 1); p.Rect(3, 14, 5, 2, 0x5A4256); p.Rect(0, 10 + (Math.Sin(t * 6) > 0 ? 0 : 1), 3, 1, Warm(0xF3CBA9)); c.Draw(p, x, y + 1); }
+            if (who >= 0) { Pix p = new Pix(10, 16); Bust(p, 5, who, -1, 1); p.Rect(0, 10 + (Math.Sin(t * 6) > 0 ? 0 : 1), 3, 1, Warm(0xF3CBA9)); c.Draw(p, x, y + 1); }
         }
         public static void Treat(Pix c, int x, int y, int k)
         {
