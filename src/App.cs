@@ -12,7 +12,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("像素圣诞")]
-[assembly: System.Reflection.AssemblyVersion("2.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.2.0")]
 
 namespace PixelXmas
 {
@@ -260,10 +260,15 @@ namespace PixelXmas
             foreach (Screen s in all) { string dev = s.DeviceName; uint sd; if (!at.TryGetValue(dev, out sd)) sd = unchecked(seed + (uint)(i * 7919)); i++; Overlay o = new Overlay(s, sd, Cfg, delegate(int w, int h) { Scene c; return kept.TryGetValue(Size(dev, w, h), out c) && c.Seed == sd ? c : null; }); o.Show(); ready &= o.Place(Cfg.Layer); o.CheckCovered(Cfg.Layer); if (ready) o.Present(); Views.Add(o); }
         }
         // ---- 配置文件 ----
+        /// 第一次运行：默认开机自动启动。已经登记过的不动；还在临时文件夹里（压缩包里直接双击）就不登记，免得指向一个会被清掉的位置
+        static void FirstRun()
+        {
+            try { if (!AutoStart && !Application.ExecutablePath.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase)) AutoStart = true; } catch (System.Security.SecurityException) { } catch (UnauthorizedAccessException) { } catch (IOException) { }
+        }
         void LoadConfig()
         {
             string set = Path.Combine(Dir, "设置.ini"), prob = Path.Combine(Dir, "概率配置.ini"); bool old = !File.Exists(ConfigFile) && (File.Exists(set) || File.Exists(prob));
-            if (!old) { Reload(true); return; }
+            if (!old) { if (!File.Exists(ConfigFile)) FirstRun(); Reload(true); return; }
             // 旧版分成两个文件：读进来合并成一个，旧文件挪进备份文件夹
             ReadSettings(set, ""); Try(delegate
             {

@@ -198,7 +198,7 @@ namespace PixelXmas
             {
                 case Act.Walk: case Act.Run: if (Toward(dt, State == Act.Run ? speed * 2.3 : speed) || t < 0) Decide(); return;
                 case Act.Leave: if (S.Unseen(X)) { Gone = true; return; }
-                    if (Toward(dt, speed * 1.4)) { fadeV = -2.5; if (home != null && home.Kind == 3) home.Open(0.9, -1); } else if (t < 0) { life = D.Exp("kid.stay"); Decide(); } return;
+                    if (Toward(dt, speed * 1.4)) { if (home != null && home.B != null && !home.B.Dead) { Person g = Person.Enter(S, home.B, Look); g.Home = true; S.People.Add(g); Gone = true; return; } fadeV = -2.5; if (home != null && home.Kind == 3) home.Open(0.9, -1); } else if (t < 0) { life = D.Exp("kid.stay"); Decide(); } return;
                 case Act.Gift:
                     if (!S.Gifts.Contains(gift)) { Set(Act.Idle, 0.8); return; } target = gift.X; if (Math.Abs(X - target) < 7) { S.Open(gift); Set(Act.Cheer, 2.2); Emote(0, 2); } else Toward(dt, speed * 2.5); return;
                 case Act.Play: DoPlay(dt); return;

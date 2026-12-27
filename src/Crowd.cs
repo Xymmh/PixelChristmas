@@ -127,6 +127,8 @@ namespace PixelXmas
         /// 按密度抽一个位置
         double Somewhere(bool kid) { double x = 0; for (int i = 0; i < 60; i++) { x = V.Range(1, W - 1); if (V.U() * (kid ? topKids : topBeasts) <= (kid ? KidsPer(x) : BeastsPer(x, -1))) break; } return x; }
         /// 落在大型地形上的只可能是正在坐船、过桥的
+        /// 从屋里走出来的小孩，还是进屋时那身打扮
+        public void Return(Person p) { p.Gone = true; if (Cfg.Kids < 0.5) return; Kid k = AddKid(p.X); if (k != null) k.Look = p.Kl; }
         Kid AddKid(double x) { if (Kids.Count >= 120) return null; Kid k = new Kid(this, x); if (GiantAt(x) != null) { Embark(k, x); if (k.Ride == null || T > 1 && !Unseen(k.X)) { k.Release(); k.Gone = true; return null; } } Kids.Add(k); return k; }
         void AddBeast(double x) { if (Beasts.Count < 40 && GiantAt(x) == null) Beasts.Add(new Critter(this, x)); }
         void Resettle(double a, double b) { for (int i = Kids.Count - 1; i >= 0; i--) { Kid k = Kids[i]; if (k.X >= a && k.X < b && k.Ride == null) { k.Release(); k.Gone = true; Kids.RemoveAt(i); } } }
@@ -144,7 +146,7 @@ namespace PixelXmas
             // 有人玩够了回屋，就有人从门里出来。两边的速率相等，所以人数稳定在密度上
             if ((nKid -= dt * wake * sumKids * Share("kid.home") / (D.GetC("kid.stay").A + 15) * D.GetC("kid.arrive").A) <= 0)
             {
-                nKid = D.Exp("kid.arrive"); double x = Somewhere(true); if (Cfg.Kids >= 0.5 && GiantAt(x) == null) { if (Unseen(x)) AddKid(x); else { Prop h = DoorNear(x); if (h != null) { Kid k = AddKid(h.X + h.Door); if (k != null) { k.FadeIn(); if (h.Kind == 3) h.Open(1, -1); } } } }
+                nKid = D.Exp("kid.arrive"); double x = Somewhere(true); if (Cfg.Kids >= 0.5 && GiantAt(x) == null) { if (Unseen(x)) AddKid(x); else { Person g = null; double bd = 400; foreach (Person p in People) if (p.Inside && Math.Abs(p.X - x) < bd && Barrier(x, p.In.P.X + p.In.Door) == null) { bd = Math.Abs(p.X - x); g = p; } Prop h = g != null ? null : DoorNear(x); if (g != null) g.Bye(); /* 先前进屋的那个又出来玩了 */ else if (h != null) { Kid k = AddKid(h.X + h.Door); if (k != null) { k.FadeIn(); if (h.Kind == 3) h.Open(1, -1); } } } }
             }
             if ((nAnimal -= dt * sumBeasts / D.GetC("animal.stay").A * D.GetC("ev.animal").A) <= 0) { nAnimal = D.Exp("ev.animal"); double x = Somewhere(false); if (Unseen(x)) AddBeast(x); }
             if ((thinT -= dt) > 0) return; thinT = 4; int n = 0; Person idle = null; foreach (Person p in People) { if (!p.Outside || p.Ride != null) continue; n++; if (idle == null && p.Idle && p.Lingers) idle = p; } if (idle != null && n > WantWalk * W / VW * 1.3 + 3) idle.MoveOn(); // 街上站着不走的人太多了

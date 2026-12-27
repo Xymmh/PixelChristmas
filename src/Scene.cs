@@ -6,7 +6,7 @@ namespace PixelXmas
 {
     public class Settings
     {
-        public double Snow = 1, Kids = 7; public bool Lights = false, Aurora = true, AllScreens = true, Clock = true; public double Scroll = 4 /*低分辨率像素/秒*/; public bool Sky = true /*天上飞的东西*/; public int Paper = 1 /*背景，见 Paper.Names*/, Layer = 0 /*0桌面图标后面 1置顶*/, Scale = 0 /*0自动*/, Fps = 30;
+        public double Snow = 1, Kids = 7; public bool Lights = false, Aurora = false, AllScreens = true, Clock = true; public double Scroll = 4 /*低分辨率像素/秒*/; public bool Sky = true /*天上飞的东西*/; public int Paper = 1 /*背景，见 Paper.Names*/, Layer = 0 /*0桌面图标后面 1置顶*/, Scale = 0 /*0自动*/, Fps = 30;
     }
     public class Flake { public double X, Y, V, Ph; public int Size, Layer; }
     public class Spark { public double X, Y, VX, VY, G, Life, Max; public int C, Size; }

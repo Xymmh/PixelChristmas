@@ -45,6 +45,8 @@ namespace PixelXmas
         }
         /// 从门口走进来的人
         public static Person Enter(Scene s, Bld b, KidLook k) { Person p = new Person(s, b.P.X + b.Door); p.Guest = true; p.L.Age = 1; p.Hold = 0; p.Kl = k; p.Go(b); return p; }
+        /// 玩够了回屋的小孩：真的走进来接着过日子，下回再从这扇门出来时还是同一个人
+        public bool Home; public bool Inside { get { return Home && In != null && !leaving && !Gone; } }
         public void Follow(Person p, double g) { lead = p; gap = g; seen = p.plan; }
         void Settle() { role = L.Uni != '-' ? 1 : In.Def.Hours == "H" ? 0 : 2; errands = 1 + S.V.Int(3); }
         int ActOf(Spot q) { int a = Life.Of(q.Name, q.Pose); return role == 1 && a == 7 ? 4 : a; }
@@ -77,7 +79,7 @@ namespace PixelXmas
             if (Sleepy) { Spot b = Find(0); if (b != null) return b; } if (quick) { Spot c = Find(0, true); if (c != null && c.R.F == 0) return c; foreach (Room r in In.Rooms) if (r.F == 0) foreach (Spot s in r.Spots) if (Open(s) && s.Pose != 'L') return s; return null; }
             int[] o = role == 0 ? new int[] { 3, 2, 6, 7, 4, 1 } : new int[] { 7, 2, 3, 5, 1, 4 }; int k = S.V.Int(3); for (int i = 0; i < 6; i++) { Spot q = Find(o[i < 3 ? (i + k) % 3 : i]); if (q != null) return q; } return null;
         }
-        public void Leave() { Free(); Quit(); if (In != null) { In.People.Remove(this); from = In; X = In.P.X + LX; Y = S.Ground(X); In = null; } go = false; leaving = false; wait = 0; t = back != null ? 0 : S.V.Range(0.6, 1.6); target = X; then = 0; head = S.V.U() < 0.5 ? 1 : -1; }
+        public void Leave() { Free(); Quit(); if (In != null) { In.People.Remove(this); from = In; X = In.P.X + LX; Y = S.Ground(X); In = null; } if (Home) { S.Return(this); return; } go = false; leaving = false; wait = 0; t = back != null ? 0 : S.V.Range(0.6, 1.6); target = X; then = 0; head = S.V.U() < 0.5 ? 1 : -1; }
         public void Evacuate() { if (In == null || leaving) return; Bld b = In; Exit(); wait = S.V.Range(0, 0.6); speed = 34; back = b; }
         public void RunTo(double x, double v) { target = x; speed = v; run = true; t = 0; goal = null; head = x > X ? 1 : -1; plan++; }
         /// 从画面外走进来，结伴的人跟着领头的走
@@ -141,7 +143,7 @@ namespace PixelXmas
         /// 一件事做完了，接下来呢
         void Next()
         {
-            if (spot == null) { if (Guest) t = 5; else Exit(); return; } if (quick) { if (Hold == 21) Hold = 0; /* 快递送到了 */ Exit(); return; } Spot q = null;
+            if (Home && !In.Open(S.Hour)) { Exit(); return; } /* 打烊了 */ if (spot == null) { if (Guest) t = 5; else Exit(); return; } if (quick) { if (Hold == 21) Hold = 0; /* 快递送到了 */ Exit(); return; } Spot q = null;
             if (role == 1)
             {
                 if (spot != post) { if (post != null && post.User == null) Take(post); else Stay(); return; }

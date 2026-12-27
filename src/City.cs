@@ -109,13 +109,17 @@ namespace PixelXmas
         {
             // 随机起点循环取家具，放得下就放，间隙随机。家具左右两种摆法各一半，给人留的空位跟着换边
             int x = r.X + 2 + (r.F == 0 && r.X < 20 ? 0 : g.Int(3)), end = r.X + r.W - 2, i = g.Int(r.Def.Pieces.Length), miss = 0; HashSet<string> used = new HashSet<string>();
-            while (miss < r.Def.Pieces.Length && x < end - 4)
+            int clear = r.F == 0 && !Rooms.Exists(delegate(Room o) { return o.F == 0; }) ? r.X + 9 + 14 : -99; // 进门这一小块不设座位和站位，免得有人长时间被门框切成两半；摆设照放
+            while (x < end - 4)
             {
-                Piece p = CityData.Pieces[r.Def.Pieces[i++ % r.Def.Pieces.Length]]; int pre = p.Dx < 0 ? 5 : 0; if (x + pre + p.W > end || (used.Contains(p.Name) && miss < r.Def.Pieces.Length / 2)) { miss++; continue; }
-                miss = 0; used.Add(p.Name); bool flip = Pix.Hash(x, r.F * 31 + r.Items.Count, Seed) < 0.5; if (flip) p = p.Mirror(); Placed q = new Placed(); q.P = p; q.X = flip ? x : x + pre; r.Items.Add(q); if (p.Pose != 'N') { Spot s = new Spot(); s.R = r; s.X = q.X + p.Dx; s.Dir = flip ? -1 : 1; s.Name = p.Name; s.Pose = p.Pose; r.Spots.Add(s); } x += pre + p.W + 2 + g.Int(5);
+                if (miss >= r.Def.Pieces.Length) { if (x >= clear) break; x += 2; miss = 0; }
+                Piece p = CityData.Pieces[r.Def.Pieces[i++ % r.Def.Pieces.Length]]; int pre = p.Dx < 0 ? 5 : 0; if (x + pre + p.W > end || p.Pose != 'N' && Math.Max(Spot0(p, x, pre, false), Spot0(p, x, pre, true)) < clear || (used.Contains(p.Name) && miss < r.Def.Pieces.Length / 2)) { miss++; continue; }
+                miss = 0; used.Add(p.Name); bool flip = Pix.Hash(x, r.F * 31 + r.Items.Count, Seed) < 0.5; if (p.Pose != 'N' && Spot0(p, x, pre, flip) < clear) flip = !flip; if (flip) p = p.Mirror(); Placed q = new Placed(); q.P = p; q.X = flip ? x : x + pre; r.Items.Add(q); if (p.Pose != 'N') { Spot s = new Spot(); s.R = r; s.X = q.X + p.Dx; s.Dir = flip ? -1 : 1; s.Name = p.Name; s.Pose = p.Pose; r.Spots.Add(s); } x += pre + p.W + 2 + g.Int(5);
             }
-            if (r.Spots.Count == 0) { Spot s = new Spot(); s.R = r; s.X = r.X + r.W / 2; s.Pose = 'S'; r.Spots.Add(s); }
+            if (r.Spots.Count == 0) { Spot s = new Spot(); s.R = r; s.X = Math.Min(Math.Max(r.X + r.W / 2, clear), r.X + r.W - 6); s.Pose = 'S'; r.Spots.Add(s); }
         }
+        /// 家具放在 x 处、朝左或朝右摆时，人会待在哪一格
+        static int Spot0(Piece p, int x, int pre, bool flip) { if (flip) return x + p.Mirror().Dx; return x + pre + p.Dx; }
         int RoofHeight() { switch (Def.Roof) { case "gable": case "barn": return Math.Min(30, W / 4 + 6); case "dome": return 26; case "spire": return 50; case "pagoda": return 20; case "saw": return 14; case "battle": return 14; case "arc": return 16; case "light": return 18; case "blades": return 26; case "crane": return 44; case "colum": return 18; case "clock": return 26; case "tank": return 22; case "tower": return 34; case "stack": return 40; case "scope": return 24; case "canopy": return 10; default: return 16; } }
 
         void Draw(Rng g)
@@ -126,20 +130,37 @@ namespace PixelXmas
             // 外立面：留出窗洞，人在屋里走动时透过窗户看得到
             if (View > 0) for (int f = 0; f < F; f++)
                 {
-                    int fy = hh - f * FH, ww = f == 0 ? 20 : View == 1 ? 17 : 10, step = f == 0 ? 23 : View == 1 ? 20 : 16, wt = f == 0 ? 25 : View == 1 ? 24 : 21, wb = f == 0 ? (View == 1 ? 3 : 7) : View == 1 ? 5 : 8; int cnt = Math.Max(1, (W - 6) / step), off = (W - cnt * step + step - ww) / 2;
+                    int fy = hh - f * FH, ww = f == 0 ? 20 : View == 1 ? 17 : 10, step = f == 0 ? 23 : View == 1 ? 20 : 16, wt = f == 0 || View == 1 ? 28 : 26, /* 窗子高到天花板下，戴帽子的人站在窗前也是完整的 */ wb = f == 0 ? (View == 1 ? 3 : 7) : View == 1 ? 5 : 8; int cnt = Math.Max(1, (W - 6) / step), off = (W - cnt * step + step - ww) / 2; bool[] glass = f == 0 ? Shopfront() : null;
                     for (int y = fy - FH; y < fy; y++) for (int x = 0; x < W; x++)
                         {
-                            int h = fy - y, u = x - off; bool hole = u >= 0 && u < cnt * step && u % step < ww && h <= wt && h > wb; if (f == 0 && Math.Abs(x - Door) < 7 && h <= 21) hole = true;
+                            int h = fy - y, u = x - off; bool door = f == 0 && x >= Door - 6 && x <= Door + 5, hole = door ? h <= 27 : f == 0 ? glass[x] && h <= wt && h > wb : u >= 0 && u < cnt * step && u % step < ww && h <= wt && h > wb;
                             if (!hole) { Over.Set(x + 3, y, Gfx.Wall(mat, x, y, Seed)); continue; }
-                            bool edge = !(f == 0 && Math.Abs(x - Door) < 7) && (u % step == 0 || u % step == ww - 1 || h == wt || h == wb + 1); if (edge) Over.Set(x + 3, y, h == wb + 1 ? Pal.Snow2 : Pix.Mix(dk, 0x2A2038, 0.35)); else if (u % step == ww / 2 && View == 2 && f > 0) Over.Set(x + 3, y, Pix.Mix(dk, 0x2A2038, 0.2));
+                            bool edge = !door && (f == 0 ? !glass[x - 1] || !glass[x + 1] : u % step == 0 || u % step == ww - 1); edge |= !door && (h == wt || h == wb + 1); if (edge) Over.Set(x + 3, y, h == wb + 1 ? Pal.Snow2 : Pix.Mix(dk, 0x2A2038, 0.35)); else if (f > 0 && u % step == ww / 2 && View == 2) Over.Set(x + 3, y, Pix.Mix(dk, 0x2A2038, 0.2));
                         }
                 }
             for (int f = 1; f <= F; f++) for (int x = 0; x < W; x++) if ((View == 0 || f == F) && (f == F || F + BF < 2 || Math.Abs(x - Shaft) > 5)) Over.Set(x + 3, hh - f * FH, Gfx.Dark(mat)); for (int y = RoofH; y < hh; y++) { Over.Set(3, y, dk); Over.Set(W + 2, y, dk); Over.Set(4, y, Gfx.Light(mat)); Over.Set(W + 1, y, Gfx.Light(mat)); }
             int gy = hh; // 门框、雨棚、招牌
-            Over.Rect(Door - 4, gy - 21, 14, 1, dk); Over.Rect(Door - 4, gy - 20, 1, 20, dk); Over.Rect(Door + 9, gy - 20, 1, 20, dk);
-            if (Def.Roof == "awn") { int[] ac = { Pal.Red, Pal.Green, Pal.Blue, Pal.GoldD, Pal.Purple }; int a = ac[Seed % 5]; for (int x = 0; x < W + 4; x++) for (int y = 0; y < 5; y++) if (y < 4 || x / 4 % 2 == 0) Over.Set(x + 1, gy - FH + 1 + y, x / 4 % 2 == 0 ? a : Pal.Snow1); }
-            if (Def.Icon != "-") { int sx = Math.Min(W - 14, Door + 12), sy = gy - FH - (Def.Roof == "awn" || F > 1 ? 5 : 2); Over.Rect(sx, sy, 13, 9, 0x2A3052); Over.Rect(sx, sy, 13, 1, Pal.Snow1); Gfx.Icon(Over, Def.Icon, sx + 4, sy + 2, 0xFFE08A); }
-            Over.Outline(80);
+            int wood = Entrance(gy);
+            if (Def.Roof == "awn") { int[] ac = { Pal.Red, Pal.Green, Pal.Blue, Pal.GoldD, Pal.Purple }; int a = ac[Seed % 5]; for (int x = 0; x < W + 4; x++) for (int y = 0; y < 5; y++) if (y < 4 || x / 4 % 2 == 0) Over.Set(x + 1, gy - FH - 3 + y, x / 4 % 2 == 0 ? a : Pal.Snow1); }
+            if (Def.Icon != "-") { int sx = Math.Min(W - 14, Door + 12), sy = gy - FH - 8; Over.Rect(sx, sy, 13, 9, 0x2A3052); Over.Rect(sx, sy, 13, 1, Pal.Snow1); Gfx.Icon(Over, Def.Icon, sx + 4, sy + 2, 0xFFE08A); }
+            Over.Outline(80); Leaf(wood, gy);
+        }
+        /// 底层的橱窗：让开门的位置，在门两边各自排匀，不会被门切掉一半
+        bool[] Shopfront()
+        {
+            bool[] g = new bool[W + 1]; for (int k = 0; k < 2; k++) { int a = k == 0 ? 4 : Door + 10, len = (k == 0 ? Door - 10 : W - 4) - a; if (len < 8) continue; int n = Math.Max(1, (len + 4) / 23), w = Math.Min(22, (len - (n - 1) * 4) / n), o = a + (len - n * w - (n - 1) * 4) / 2; for (int i = 0; i < n; i++) for (int x = 0; x < w; x++) g[o + i * (w + 4) + x] = true; } return g;
+        }
+        /// 门在临街的那一面，屋里的人都在门后面：门框、门扇、把手一律画在人前面，只有玻璃的底色垫在人后面。横档高过最高的帽子，隔着玻璃看人是完整的
+        int Entrance(int gy)
+        {
+            int c = new int[] { 0x8A5A3C, 0xA8434C, 0x3F7A58, 0x3F6A94, 0x5E6883 }[Mat == "glass" || Mat == "marble" || Mat == "concr" ? 4 : Seed % 4]; c = Pix.Mix(c, Gfx.Dark(Mat), 0.28); /* 往外墙的色调靠一点 */ int lt = Pix.Mix(c, 0xFFFFFF, 0.28), x0 = Door - 6;
+            for (int y = 1; y < 28; y++) for (int x = 0; x < 12; x++) Upper.Blend(x0 + x, gy - y, 0xDDF0FA, 70);
+            x0 += 3; Over.Rect(x0 - 2, gy - 28, 2, 28, c); Over.Rect(x0 - 2, gy - 28, 1, 28, lt); Over.Rect(x0 + 12, gy - 28, 2, 28, c); Over.Rect(x0 - 2, gy - 29, 16, 2, c); Over.Rect(x0 - 2, gy - 29, 16, 1, lt); return c;
+        }
+        void Leaf(int c, int gy)
+        {
+            int lt = Pix.Mix(c, 0xFFFFFF, 0.28), x0 = Door - 3; for (int y = 5; y < 25; y++) for (int x = 1; x < 11; x++) if ((x + y) % 13 < 2) { Over.Erase(x0 + x, gy - y); Over.Blend(x0 + x, gy - y, 0xFFFFFF, 30); } // 玻璃上斜斜的反光
+            Over.Rect(x0, gy - 25, 12, 1, lt); Over.Rect(x0, gy - 24, 1, 24, c); Over.Rect(x0 + 11, gy - 24, 1, 24, c); Over.Rect(x0 + 1, gy - 4, 10, 3, c); Over.Rect(x0 + 1, gy - 4, 10, 1, lt); Over.Rect(x0 + 9, gy - 13, 1, 4, Pal.Gold);
         }
         /// 一层楼的室内：墙纸、地板、隔墙、楼梯间、家具
         void Floor(Pix p, int f, int fy, string mat)
@@ -219,14 +240,21 @@ namespace PixelXmas
 
         public void Draw(Pix c, int surfaceY)
         {
-            int x = (int)Math.Round(X), y = In == null ? (int)Math.Round(Y) : surfaceY - (int)Math.Round(Up + In.Raise(Up)) - 1, al = (int)(255 * Math.Max(0, Math.Min(1, Fade))); if (al <= 0) return; if (Kl != null) { DrawKid(c, x, y, al); return; } if (al > 127) Things(c, x, y, surfaceY, false); if (In != null && In.Dark > 0) c.Glow(x + Dir * 7, y - 12, 10, 0xFFF4C0, 0.9); if (In != null && spot != null && !go && pose == 'L') { DrawSleep(c, x, y); return; }
+            int x = (int)Math.Round(X), y = In == null ? (int)Math.Round(Y) : surfaceY - (int)Math.Round(Up + In.Raise(Up)) - 1, al = (int)(255 * Math.Max(0, Math.Min(1, Fade))); if (al <= 0) return; if (al > 127) Things(c, x, y, surfaceY, false); if (In != null && In.Dark > 0) c.Glow(x + Dir * 7, y - 12, 10, 0xFFF4C0, 0.9); if (In != null && spot != null && !go && pose == 'L') { DrawSleep(c, x, y); return; }
             Pix p = Sprite(); if (In != null && !go && pose == 'T') y -= 0; c.Draw(p, Dir > 0 ? x - 10 : x - 11, y - 28, Dir < 0, false, al); if (al > 127) Things(c, x, y, surfaceY, true);
         }
-        /// 小孩进屋后用和街上同一套画法，只是换成屋里的动作
-        void DrawKid(Pix c, int x, int y, int al)
+        /// 所有的小孩都是这一套画法：街上玩的、屋里的、跟着大人走的、坐在车厢里的。从街上进来的带着原来那身打扮，其余的由长相推出帽子和围巾
+        KidLook Garb()
         {
-            Pose k = pose == '1' || pose == 'U' ? Pose.Walk : go ? Pose.Stand : pose == 'T' || pose == 'J' ? Pose.Sit : pose == 'C' ? Pose.Cheer : pose == 'W' ? Pose.Wave : pose == 'H' || pose == 'D' ? Pose.Push : Pose.Stand;
-            Pix p = Art.Kid(Kl, k, k == Pose.Push || k == Pose.Wave ? (Beat ? 1.5 : -1.5) : ph, (S.T + Slot) % 3.4 < 0.14, true); c.Draw(p, Dir > 0 ? x - Art.KX : x - (Art.KW - 1 - Art.KX), y - Art.KY + 1, Dir < 0, false, al);
+            if (Kl != null) return Kl; KidLook k = new KidLook(); int q = L.Skin + L.Hair * 5 + L.Coat * 30 + L.Pants * 240 + L.Cut * 960; k.Skin = L.Skin; k.Hair = L.Hair; k.Coat = L.Coat; k.Pants = L.Pants; k.Cut = L.Cut % 3; k.Hat = Lot("kid.hat", q, 6); k.Scarf = Lot("kid.scarf", q, 7); return k;
+        }
+        Pix Child()
+        {
+            Pose k; switch (pose) { case '1': case 'R': case 'U': k = Pose.Walk; break; case 'T': k = go ? Pose.Stand : Pose.Sit; break; case 'C': k = Pose.Cheer; break; case 'W': k = Pose.Wave; break; case 'H': k = Pose.Push; break; case 'D': case 'J': k = Pose.Bow; break; case 'B': k = Pose.Cry; break; case 'G': k = Pose.Kneel; break; default: k = Pose.Stand; break; }
+            KidLook g = Garb(); if (pose == 'L') { KidLook b = new KidLook(); b.Skin = g.Skin; b.Hair = g.Hair; b.Cut = g.Cut; b.Coat = g.Coat; b.Pants = g.Pants; b.Scarf = 4; b.Hat = 4; g = b; } // 睡觉时摘了帽子
+            int held = Held, hx = -1, hy = -1; if (held > 0 && held != 10) { Grip(held, 19, 5, out hx, out hy); hx += 5; hy++; }
+            bool sad = k == Pose.Bow || k == Pose.Cry || k == Pose.Kneel; Pix s = Art.Kid(g, k, k == Pose.Push || k == Pose.Wave || k == Pose.Cheer ? (Beat ? 1.5 : -1.5) : ph, S != null && (S.T + Slot) % 3.4 < 0.14, !sad, hx, hy);
+            Pix p = new Pix(22, 31); for (int y = 0; y < 31; y++) for (int x = 0; x < 22; x++) p.P[y * 22 + x] = s.P[(y + 1) * s.W + x + 5]; return p; // 脚底和身体中线对到大人的格子上
         }
         /// 随身的东西进屋也带着：走动时拿在手里，坐下或忙起来就放在脚边。在屋里不画到墙和楼板外面去
         void Things(Pix c, int x, int y, int surfaceY, bool front)
@@ -298,10 +326,10 @@ namespace PixelXmas
         }
         /// 举手欢呼的姿势里，哪只手举得更高
         public bool Up2 { get { double h0 = ph; ph = 0; bool b = Beat; ph = h0; return b; } }
-        public Pix Figure(char p, double phase = 0) { char p0 = pose; double h0 = ph; bool g0 = go; pose = p; ph = phase; go = false; Pix s = Sprite(); pose = p0; ph = h0; go = g0; return s; }
+        public Pix Figure(char p, double phase = 0) {  char p0 = pose; double h0 = ph; bool g0 = go; pose = p; ph = phase; go = false; Pix s = Sprite(); pose = p0; ph = h0; go = g0; return s; }
         /// 站着不动的样子，车窗里只露出头的也从这里裁
         public Pix Still { get { return still ?? (still = Figure('S')); } }
-        public int HeadY { get { return L.Age == 1 ? 13 : L.Age == 2 ? 7 : 6; } }
+        public int HeadY { get { return L.Age == 1 ? 10 : L.Age == 2 ? 7 : 6; } }
         /// 脚踩在 feet 这一行，身体中线在 x
         public static void Put(Pix c, Pix s, int x, int feet, int dir) { c.Draw(s, dir > 0 ? x - 10 : x - 11, feet - 28, dir < 0); }
         /// 只画精灵的一块（隔着窗、坐在车厢里），lo、hi 是左右边界
@@ -310,11 +338,12 @@ namespace PixelXmas
             for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { int px = x + i; if (px < lo || px >= hi || sy + j < 0 || sy + j >= s.H) continue; int v = s.P[(sy + j) * s.W + (flip ? sx + w - 1 - i : sx + i)]; if ((uint)v >> 24 == 255) c.Set(px, y + j, v & 0xFFFFFF); }
         }
         /// 头枕在枕头上，闭着眼
-        void DrawSleep(Pix c, int x, int y) { int sk = Pix.Mix(Art.Skins[L.Skin], Pal.Ink, 0.45); Part(c, Figure('S'), 7, HeadY, 8, L.Age == 1 ? 6 : 7, Dir > 0 ? x - 9 : x + 2, y - 12, Dir < 0); c.Set(x - 5 * Dir, y - 9, sk); c.Set(x - 3 * Dir, y - 9, sk); double q = (S.T * 0.5 + x * 0.1) % 1; c.Blend(x + Dir * (int)(q * 5), y - 12 - (int)(q * 7), 0xFFFFFF, (int)(200 * (1 - q))); c.Blend(x + Dir * (1 + (int)(q * 5)), y - 12 - (int)(q * 7), 0xFFFFFF, (int)(200 * (1 - q))); }
+        void DrawSleep(Pix c, int x, int y) { int sk = Pix.Mix(Art.Skins[L.Skin], Pal.Ink, 0.45); Part(c, Figure(L.Age == 1 ? 'L' : 'S'), 7, HeadY, 8, 7, Dir > 0 ? x - 9 : x + 2, y - 12, Dir < 0); c.Set(x - 5 * Dir, y - 9, sk); c.Set(x - 3 * Dir, y - 9, sk); double q = (S.T * 0.5 + x * 0.1) % 1; c.Blend(x + Dir * (int)(q * 5), y - 12 - (int)(q * 7), 0xFFFFFF, (int)(200 * (1 - q))); c.Blend(x + Dir * (1 + (int)(q * 5)), y - 12 - (int)(q * 7), 0xFFFFFF, (int)(200 * (1 - q))); }
         /// 原地动作的节拍：抬手三次，歇两拍。每人错开，不会整齐划一
         bool Beat { get { double c = ph / (2 * Math.PI) + (L.Coat * 5 + L.Skin * 3 + L.Hair * 7 + L.Pants * 11) % 20 * 0.25; return c % 5 < 3 && c % 1 < 0.5; } }
         Pix Sprite()
         {
+            if (L.Age == 1 && L.Uni == '-') return Child();
             Pix p = new Pix(22, 31); int skin = Art.Skins[L.Skin], hair = Art.Hairs[L.Hair], coat = Pal.Coat[L.Coat], coatD = Pal.CoatD[L.Coat], pants = new int[] { 0x46618F, 0x6E4A3B, 0x474D66, 0x32594C }[L.Pants], hat = -1;
             switch (L.Uni) { case 'c': coat = 0xF4F7FC; coatD = 0xC6D0E0; hat = 0xFFFFFF; break; case 'd': case 'l': coat = 0xF4F7FC; coatD = 0xBFD6DE; pants = 0x5C8F9C; break; case 'p': coat = 0x34508A; coatD = 0x263A68; pants = 0x2C3454; hat = 0x263A68; break; case 'f': coat = 0xC9923A; coatD = 0x9A6B2C; pants = 0x5A4A46; hat = Pal.Red; break; case 'm': coat = 0xE58A48; coatD = 0xB5662F; hat = Pal.Gold; break; case 's': coat = 0x3E4666; coatD = 0x2C3350; pants = 0x343B58; break; case 'n': coat = 0x8E5A3C; coatD = 0x6B4230; pants = 0x6B4230; break; case 'k': coat = Pal.Green; coatD = Pal.GreenD; pants = Pal.RedD; hat = Pal.Red; break; case 'z': coat = 0x3A3A48; coatD = 0x26262F; pants = 0x26262F; hat = 0x26262F; break; case 'r': coat = 0x4A78A8; coatD = 0x365A80; hat = 0xD9B36A; break; case 'g': coat = 0x4A4F6E; coatD = 0x363A54; hat = 0x363A54; break; case 'b': coat = skin; coatD = Pix.Mix(skin, 0x8A4A3A, 0.3); break; case 't': coat = Pal.Teal; coatD = Pal.TealD; pants = 0x3A4060; break; }
             int leg = L.Age == 1 ? 5 : L.Age == 2 ? 7 : 8, body = L.Age == 1 ? 5 : 8, hd = L.Age == 1 ? 6 : 7, fy = 29; double sw = Math.Sin(ph); bool sit = (pose == 'T' || pose == 'J') && !go, low = pose == 'G', bow = low || pose == 'D' || pose == 'B' || pose == 'J'; if (sit) leg = 5; if (low) leg = 2; int by = fy - leg - body, hy = by - hd;

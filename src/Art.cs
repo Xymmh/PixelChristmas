@@ -22,7 +22,7 @@ namespace PixelXmas
         }
     }
 
-    public enum Pose { Stand, Walk, Cheer, Push, Throw, Sit, Wave, Angel }
+    public enum Pose { Stand, Walk, Cheer, Push, Throw, Sit, Wave, Angel, Bow, Cry, Kneel }
 
     public static class Art
     {
@@ -36,15 +36,17 @@ namespace PixelXmas
 
         public const int KW = 30, KH = 32, KX = 15, KY = 30; // 小孩精灵尺寸与脚底锚点（面朝右）
 
-        public static Pix Kid(KidLook k, Pose pose, double ph, bool blink, bool happy)
+        public static Pix Kid(KidLook k, Pose pose, double ph, bool blink, bool happy, int hx = -1, int hand = -1)
         {
+            // hx、hand：手里拿着东西时，手在哪一格
             Pix p = new Pix(KW, KH); int coat = Pal.Coat[k.Coat], coatD = Pal.CoatD[k.Coat], skin = Skin[k.Skin], skinD = SkinD[k.Skin], hair = Hair[k.Hair], hairD = Pix.Mix(hair, 0x1A1830, 0.35);
             int pants = Pants[k.Pants], pantsD = Pix.Mix(pants, 0x1A1830, 0.3), boot = 0x4A3340, scarf = k.Scarf < 4 ? Scarf[k.Scarf] : coatD, scarfD = k.Scarf < 4 ? ScarfD[k.Scarf] : coatD;
             int mitt = k.Scarf < 4 ? scarf : Pal.Cream;
-            double sw = Math.Sin(ph); int bob = pose == Pose.Walk && Math.Abs(sw) > 0.7 ? 1 : 0; int sit = pose == Pose.Sit ? 3 : 0;
+            double sw = Math.Sin(ph); int bob = pose == Pose.Walk && Math.Abs(sw) > 0.7 ? 1 : 0; int sit = pose == Pose.Sit || pose == Pose.Kneel ? 3 : 0;
             int by = KY - 11 + sit + (pose == Pose.Walk ? 1 - bob : 1) - 1; // 身体顶
             // 腿
             if (pose == Pose.Sit) { p.Rect(14, KY - 4, 7, 3, pants); p.Rect(19, KY - 4, 3, 3, boot); }
+            else if (pose == Pose.Kneel) { p.Rect(12, KY - 4, 6, 4, pants); p.Rect(12, KY - 1, 6, 1, pantsD); p.Rect(9, KY - 2, 3, 2, boot); }
             else
             {
                 int s = pose == Pose.Walk ? (int)Math.Round(sw * 2.4) : pose == Pose.Angel ? (int)(1 + Math.Abs(sw) * 1.6) : 0;
@@ -58,7 +60,7 @@ namespace PixelXmas
             // 身体
             p.Rect(12, by, 6, 7, coat); p.Rect(12, by + 6, 6, 1, coatD); p.Rect(12, by, 1, 7, coatD); p.Set(15, by + 2, Pal.Cream); p.Set(15, by + 4, Pal.Cream);
             // 头：8x8
-            int hy = by - 8; p.Rect(11, hy, 8, 8, skin); p.Rect(11, hy + 7, 8, 1, skinD);
+            bool bow = pose == Pose.Bow || pose == Pose.Cry || pose == Pose.Kneel; Pix body = p; if (bow) { p = new Pix(KW, KH); blink = true; } int hy = by - 8; p.Rect(11, hy, 8, 8, skin); p.Rect(11, hy + 7, 8, 1, skinD);
             // 头发
             p.Rect(11, hy, 8, 2, hair); p.Rect(11, hy, 2, 6, hair); p.Set(13, hy + 2, hair); p.Set(18, hy + 2, hair); p.Rect(11, hy + 5, 1, 1, hairD); p.Set(16, hy + 2, hairD);
             if (k.Cut == 1) { p.Rect(10, hy + 1, 2, 10, hair); p.Rect(10, hy + 9, 2, 2, hairD); }
@@ -69,12 +71,15 @@ namespace PixelXmas
             else { p.Rect(14, hy + 3, 1, 2, eye); p.Rect(17, hy + 3, 1, 2, eye); int wht = Pix.Mix(skin, 0xFFFFFF, 0.75); p.Rect(13, hy + 3, 1, 2, wht); p.Rect(16, hy + 3, 1, 2, wht); }
             p.Set(13, hy + 5, Pix.Mix(skin, 0xF0787E, 0.6)); p.Set(18, hy + 5, Pix.Mix(skin, 0xF0787E, 0.6));
             if (happy) { p.Rect(15, hy + 6, 2, 1, 0xB4504F); } else p.Set(16, hy + 6, skinD);
-            DrawHat(p, k, hy);
+            DrawHat(p, k, hy); if (bow) { body.Draw(p, 1, pose == Pose.Cry && sw > 0.6 ? 2 : 1); p = body; }
             // 围巾
             if (k.Scarf < 4) { p.Rect(11, by, 8, 2, scarf); p.Rect(11, by + 1, 8, 1, scarfD); int tail = pose == Pose.Walk ? (sw > 0 ? 0 : 1) : 0; if (pose == Pose.Walk) { p.Rect(8, by + tail, 3, 2, scarf); p.Set(8, by + tail + 1, scarfD); } else { p.Rect(12, by + 2, 2, 3, scarf); p.Rect(12, by + 4, 2, 1, scarfD); } }
             // 前臂
-            switch (pose)
+            if (hx >= 0) { p.Line(hx < 13 ? 12 : 14, by + 2, hx, hand, coatD); p.Line(hx < 13 ? 12 : 14, by + 3, hx, hand + 1, coatD); p.Rect(hx, hand, 2, 2, mitt); }
+            else switch (pose)
             {
+                case Pose.Cry: p.Rect(14, by + 1, 2, 3, coatD); p.Rect(15, by, 3, 2, coatD); p.Rect(16, by - 3 + (sw > 0.6 ? 1 : 0), 3, 3, mitt); break;
+                case Pose.Kneel: Arm(p, 14, by + 2, coatD, mitt, true); break;
                 case Pose.Walk: int a = (int)Math.Round(sw * 2); p.Rect(13 + a / 2, by + 2, 2, 3, coatD); p.Rect(13 + a, by + 5, 2, 1, coatD); p.Rect(13 + a, by + 6, 2, 1, mitt); break;
                 case Pose.Cheer: ArmUp(p, 10, by, sw > 0 ? 0 : 1, coatD, mitt, -1, false); break;
                 case Pose.Angel: ArmUp(p, 10, by, (int)(Math.Abs(sw) * 5), coatD, mitt, -1, true); break;
