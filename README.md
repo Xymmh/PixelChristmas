@@ -4,7 +4,7 @@
 
 ![黄昏的商圈：右边慢慢过渡到沙漠](docs/city.png)
 
-**[下载 2.2](https://github.com/Xymmh/PixelChristmas/releases/latest)**：解压后双击 `PixelChristmas.exe`，不用安装，不联网。
+**[下载 2.2.1](https://github.com/Xymmh/PixelChristmas/releases/latest)**：解压后双击 `PixelChristmas.exe`，不用安装，不联网。
 
 这份说明分两半：[为什么这样设计](#设计)，和[怎么做出来的](#技术)。
 
@@ -244,6 +244,7 @@ dist\PixelChristmas.exe --flow 转移.txt
 
 ## 版本
 
+- **2.2.1**：小孩住在世界里，随视野移动自然出现和消失；人物进屋、坐车、划船都是同一副模样；屋里的人面向自己在用的东西；修正地铁站遮挡和物品嵌进雪里
 - **2.2**：人和动物的疏密随场景、时间、天气变化；加入难过的事与陪伴；修正电梯、楼梯穿过地面和屋顶时的遮挡；大型地形旁的人照常过日子；电梯要等轿厢
 - **2.1**：地区规划与过渡带，连续的世界，居民有自己的打算
 
